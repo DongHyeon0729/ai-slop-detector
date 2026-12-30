@@ -1,40 +1,77 @@
 # AI 슬롭 탐지 도구
 
-발표 자료와 글에서 AI가 자주 쓰는 디자인이나 표현을 찾아 위치와 이유를 알려 줍니다. 사람이 만든 자료도 표시될 수 있으므로 결과만으로 작성자를 판단할 수 없습니다.
+발표 자료와 글에서 AI가 자주 쓰는 디자인이나 표현을 찾아 위치와 이유를 알려 줍니다. 결과만으로 누가 작성했는지 판단할 수는 없습니다.
 
-| 도구 | 검사 대상 | Claude로 보내는 내용 |
+| 검사 | 찾는 예 | Claude로 보내는 내용 |
 | --- | --- | --- |
-| [slide-slop](slide-slop/) | 슬라이드의 배치, 도형, 여백 등 | 각 슬라이드의 이미지와 전체 미리보기. PPTX의 숨긴 슬라이드도 포함합니다. |
-| [text-slop](text-slop/) | 반복, 과장, 모호한 표현 등 | 문서에서 읽은 글. PPTX의 발표자 노트도 포함합니다. |
+| [디자인](slide-slop/README.md) | 반복되는 상자 배치, 불필요한 장식 | 전체 미리보기와 각 슬라이드 이미지. 숨긴 슬라이드도 포함합니다. |
+| [텍스트 전체 검사](text-slop/README.md) | 같은 말 반복, 과장, 모호한 표현 | 문서에서 읽은 글. PPTX의 발표자 노트도 포함합니다. |
+| 텍스트 간편 검사 | AI 대화 흔적, 기호, 반복되는 문장 형식 | 보내지 않습니다. |
 
-**외부로 보낼 수 없는 문서는 `text-slop --quick`으로만 검사하세요.** 이 모드는 Claude를 호출하지 않고 기호, 대화 흔적, 반복되는 표현 등을 찾습니다. 디자인 검사에는 이 모드가 없습니다.
+**외부로 보낼 수 없는 자료에는 텍스트 간편 검사만 사용하세요.**
 
-## Mac에 설치하기
+## 1. Mac에 설치하기
 
-[uv](https://docs.astral.sh/uv/)를 설치한 뒤 이 저장소의 최상위 폴더에서 필요한 도구만 설치하세요.
+**처음 한 번만** 터미널에서 [uv](https://docs.astral.sh/uv/getting-started/installation/)를 설치하세요. 이미 설치했다면 다음 단계로 넘어가세요.
 
 ```sh
-uv tool install --python 3.12 --editable ./slide-slop
-uv tool install --python 3.12 --editable './text-slop[ocr]'
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-기본 검사에는 Claude Code가 필요합니다. 각자 자신의 계정으로 로그인하세요. 검사할 때 해당 계정의 사용량이 차감됩니다.
-
-PDF 이외의 발표 자료를 디자인 검사에 사용하거나 PPT, DOC 등 구형 문서에서 글을 읽으려면 LibreOffice가 필요합니다.
-
-## 검사하기
+1. 받은 ZIP 파일의 압축을 풉니다.
+2. 새 터미널 창에서 `cd`를 입력하고 한 칸 띄웁니다.
+3. `slide-slop`과 `text-slop`이 함께 들어 있는 폴더를 터미널로 끌어놓고 Enter를 누릅니다.
+4. 아래 두 줄을 실행합니다. 디자인만 필요하면 첫 줄, 텍스트만 필요하면 둘째 줄만 실행하세요.
 
 ```sh
-slide-slop 발표자료.pdf
+uv tool install --python 3.12 ./slide-slop
+uv tool install --python 3.12 './text-slop[ocr]'
+```
+
+텍스트 도구를 설치했다면 이 안내문으로 바로 시험할 수 있습니다. Claude 로그인은 필요 없습니다.
+
+```sh
+text-slop --quick README.md
+```
+
+검사 건수와 보고서 위치가 나오면 성공입니다. `text-slop`이나 `slide-slop`을 찾을 수 없다고 나오면 [`uv tool update-shell`](https://docs.astral.sh/uv/concepts/tools/#tool-executables)을 실행하고 새 터미널 창을 여세요.
+
+## 2. 내 파일 검사하기
+
+설치 후에는 어느 폴더에서나 검사할 수 있습니다. 아래 예시에서 파일명 앞까지 입력한 뒤 **한 칸 띄우고 파일을 터미널로 끌어놓으세요.** Enter를 누르면 검사가 시작됩니다.
+
+### 텍스트 간편 검사
+
+```sh
+text-slop --quick "보고서 초안.docx"
+```
+
+### 디자인 검사와 텍스트 전체 검사
+
+먼저 [Claude Code](https://code.claude.com/docs/ko/quickstart)를 설치하고 `claude auth login`으로 로그인하세요. 검사할 때 본인 계정의 사용량이 차감됩니다.
+
+**디자인 검사**는 첫 줄을 실행하면 시작합니다. 검사가 끝나면 둘째 줄을 실행해 브라우저에서 결과를 확인하세요.
+
+```sh
+slide-slop "발표 자료.pdf"
 slide-slop-show
-text-slop 보고서.docx
-text-slop --quick 초안.txt
 ```
 
-검사 결과는 원본 옆에 저장됩니다. `slide-slop-show`는 마지막 디자인 검사 결과를 브라우저로 엽니다.
+**텍스트 전체 검사**는 문맥을 읽고 반복이나 과장까지 찾습니다.
 
-## 다른 사람과 공유하기
+```sh
+text-slop "보고서 초안.docx"
+```
 
-도구만 공유할 때는 GitHub에서 내려받은 ZIP 파일을 전달하세요. 작업 폴더에는 개인 설정, 검사한 문서와 보고서가 남아 있을 수 있습니다.
+발표 자료는 디자인을 볼 때 PDF를, 글을 볼 때 원본 PPTX를 권장합니다. PPTX를 디자인 검사에 쓰려면 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)도 필요합니다.
 
-결과를 공유할 때는 원문과 그림을 먼저 확인하세요. 디자인 보고서의 `화면.html`에는 슬라이드 이미지가 들어 있습니다. 텍스트 보고서의 `report.md`와 `report.json`에는 원문 인용이 들어 있습니다.
+## 3. 결과 확인하기
+
+원본 파일 옆에 검사 결과 폴더가 생깁니다. 원본은 바뀌지 않습니다.
+
+| 검사 | 결과 폴더 예시 | 열어 볼 파일 |
+| --- | --- | --- |
+| 디자인 | `발표 자료.pdf 디자인 슬롭` | `화면.html`에서 위치 확인, `보고서.md`에서 설명 확인 |
+| 텍스트 | `보고서 초안.docx 텍스트 슬롭` | `report.md`에서 원문과 지적 이유 확인 |
+
+도구만 공유할 때는 원래 받은 ZIP이나 GitHub에서 새로 내려받은 ZIP을 전달하세요. 결과 파일에는 슬라이드 이미지나 원문 인용이 들어 있습니다.
