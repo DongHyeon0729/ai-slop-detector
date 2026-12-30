@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 슬롭</title>
+<style>
+:root {
+  --paper: #e4e4e4; --ink: #202020; --quiet: #565656; --line: #c4c4c4; --hover: #d8d8d8;
+  --clear: #b4232a; --weak: #8b4d00; --minor: #5c5c5c;
+  --ease: 140ms cubic-bezier(.2, 0, 0, 1);
+  --bar: 52px;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-padding-top: calc(var(--bar) + 20px); }
+body { background: var(--paper); color: var(--ink); font: 15px/1.5 Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
+[hidden] { display: none !important; }
+
+header { position: sticky; top: 0; z-index: 5; height: var(--bar); display: flex; align-items: center; gap: 24px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--line); }
+h1 { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.total { white-space: nowrap; margin-right: auto; }
+.step { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.step span { min-width: 84px; text-align: center; }
+.icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; transition: background var(--ease), opacity var(--ease); }
+.icon:hover { background: var(--hover); }
+.icon:active { opacity: .6; }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon .slash { stroke-dasharray: 26; stroke-dashoffset: 26; transition: stroke-dashoffset var(--ease); }
+.icon[aria-pressed=true] .slash { stroke-dashoffset: 0; }
+
+.body { display: grid; grid-template-columns: 172px minmax(0, 1fr); }
+.thumbs { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); overflow-y: auto; padding: 20px 12px 40px 24px; scrollbar-width: thin; }
+.thumbs a { display: block; margin-bottom: 14px; color: inherit; text-decoration: none; }
+.thumbs .picture { position: relative; outline: 0 solid var(--ink); transition: outline-width var(--ease); }
+.thumbs a[aria-current=true] .picture { outline-width: 2px; }
+.thumbs img { display: block; width: 100%; }
+.thumbs i { position: absolute; border: 1.5px solid var(--clear); }
+.thumbs i.weak { border-color: var(--weak); border-style: dashed; }
+.thumbs i.minor { border-color: var(--minor); border-style: dotted; }
+.thumbs .label { display: flex; justify-content: space-between; margin-top: 3px; font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.thumbs .label b { color: var(--clear); font-weight: 600; }
+
+main { padding: 20px 28px 40vh 16px; }
+.notices p { color: var(--quiet); margin-bottom: 12px; }
+.notices .failed { color: var(--clear); font-weight: 600; }
+.problems { display: flex; flex-wrap: wrap; gap: 2px 20px; list-style: none; padding: 0; margin-bottom: 28px; }
+.problems button { padding: 5px 0; border-bottom: 2px solid transparent; transition: border-color var(--ease), color var(--ease); }
+.problems button span { color: var(--quiet); font-variant-numeric: tabular-nums; margin-left: 3px; }
+.problems button:hover { border-color: var(--line); }
+.problems button[aria-pressed=true] { border-color: var(--ink); font-weight: 600; }
+
+section { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 0 24px; margin-bottom: 44px; }
+section.clean { grid-template-columns: 220px 1fr; align-items: end; }
+h2 { grid-column: 1 / -1; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.stage { position: relative; align-self: start; background: #fff; container-type: inline-size; }
+.stage img { display: block; width: 100%; }
+.shade { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--ease); pointer-events: none; }
+.shade path { fill: rgb(20 20 20 / .58); fill-rule: evenodd; }
+.stage.lit .shade { opacity: 1; }
+.box { position: absolute; outline: 2.5px solid var(--clear); outline-offset: 1.5px; box-shadow: 0 0 0 5.5px rgb(255 255 255 / .85); cursor: pointer; transition: opacity var(--ease); }
+.box.weak { outline-color: var(--weak); outline-style: dashed; }
+.box.minor { outline-color: var(--minor); outline-style: dotted; }
+.box.small { outline-width: 2px; outline-offset: 1px; box-shadow: 0 0 0 4px rgb(255 255 255 / .85); }
+.tag { position: absolute; left: 0; top: 0; padding: 1px 7px 2px; font-size: 13px; line-height: 19px; font-weight: 600; white-space: nowrap; color: #fff; background: var(--clear); cursor: pointer; transition: opacity var(--ease); }
+.tag.weak { background: var(--weak); }
+.tag.minor { background: var(--minor); }
+@container (max-width: 640px) { .tag span { display: none; } }
+.stage.lit .off { opacity: 0; }
+.bare .box, .bare .tag, .bare .stage .shade, .bare .thumbs i { opacity: 0; pointer-events: none; }
+
+.notes { list-style: none; padding: 0; }
+.note { display: grid; grid-template-columns: 24px 1fr; width: 100%; padding: 8px 8px 10px 0; border-top: 1px solid var(--line); transition: background var(--ease); }
+.note:hover, .note.on { background: var(--hover); }
+.note .number { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--clear); text-align: center; }
+.note.weak .number { color: var(--weak); }
+.note.minor .number { color: var(--minor); }
+.note strong { font-weight: 600; }
+.note .level { color: var(--quiet); font-size: 13px; margin-left: 6px; }
+.note p { grid-column: 2; color: var(--quiet); font-size: 14px; }
+.none { color: var(--quiet); }
+
+@media (max-width: 1080px) {
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .thumbs { display: none; }
+  main { padding-left: 24px; }
+}
+@media (max-width: 760px) {
+  header { gap: 12px; padding: 0 16px; }
+  .total { display: none; }
+  h1 { margin-right: auto; }
+  main { padding: 16px 16px 30vh; }
+  section, section.clean { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1></h1>
+  <p class="total"></p>
+  <div class="step">
+    <button class="icon" id="previous" aria-label="이전 곳" title="이전 곳(왼쪽 방향키)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span aria-live="polite"></span>
+    <button class="icon" id="next" aria-label="다음 곳" title="다음 곳(오른쪽 방향키)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <button class="icon" id="bare" aria-pressed="false" aria-label="표시 숨기기" title="표시 숨기기"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20L20 4"/></svg></button>
+</header>
+<div class="body">
+  <nav class="thumbs" aria-label="슬라이드"></nav>
+  <main>
+    <div class="notices"></div>
+    <ul class="problems" aria-label="문제별로 보기"></ul>
+    <div class="slides"></div>
+  </main>
+</div>
+<script>
+const report = /*REPORT*/null;
+const $ = (selector) => document.querySelector(selector);
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const state = { rule: null, active: null, pinned: false, here: 1 };
+let shown = [];
+
+function make(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+const isSlop = (spot) => spot.level !== "minor";
+const visible = (spot) => (state.rule === "minor" ? !isSlop(spot) : isSlop(spot) && (!state.rule || spot.rules.includes(state.rule)));
+const spotsOn = (slide) => shown.filter((spot) => spot.slide === slide.number);
+const percent = (value) => `${value * 100}%`;
+
+function place(node, box) {
+  Object.assign(node.style, {
+    left: percent(box.left), top: percent(box.top),
+    width: percent(box.right - box.left), height: percent(box.bottom - box.top),
+  });
+  return node;
+}
+
+function drawProblems() {
+  const counts = new Map();
+  for (const spot of report.spots.filter(isSlop)) for (const rule of spot.rules) counts.set(rule, (counts.get(rule) ?? 0) + 1);
+  const items = [...counts].sort((a, b) => b[1] - a[1]).map(([rule, count]) => [rule, report.rules[rule], count]);
+  const minor = report.spots.filter((spot) => !isSlop(spot)).length;
+  if (minor) items.push(["minor", report.levels.minor, minor]);
+  $(".problems").replaceChildren(...items.map(([rule, name, count]) => {
+    const button = make("button", { type: "button", onclick: () => { state.rule = state.rule === rule ? null : rule; draw(); } }, name, make("span", {}, count));
+    button.setAttribute("aria-pressed", state.rule === rule);
+    return make("li", {}, button);
+  }));
+}
+
+function drawThumbs(slides) {
+  $(".thumbs").replaceChildren(...slides.map((slide) => {
+    const spots = spotsOn(slide);
+    const picture = make("div", { className: "picture" }, make("img", { src: slide.image, alt: "" }));
+    for (const spot of spots) for (const box of spot.boxes) picture.append(place(make("i", { className: spot.level }), box));
+    const label = make("div", { className: "label" }, String(slide.number));
+    if (spots.length) label.append(make("b", {}, `${spots.length}곳`));
+    return make("a", { href: `#slide-${slide.number}` }, picture, label);
+  }));
+}
+
+function drawSlide(slide) {
+  const spots = spotsOn(slide);
+  const stage = make("div", { className: "stage" }, make("img", { src: slide.image, alt: `슬라이드 ${slide.number}` }));
+  const section = make("section", { id: `slide-${slide.number}`, className: spots.length ? "" : "clean" }, make("h2", {}, `${slide.number}쪽`), stage);
+  if (!spots.length) {
+    section.append(make("p", { className: "none" }, slide.checked ? "AI 슬롭 없음" : "검사하지 못함"));
+    return section;
+  }
+  stage.insertAdjacentHTML("beforeend", '<svg class="shade" viewBox="0 0 1 1" preserveAspectRatio="none"><path/></svg>');
+  const area = (box) => (box.right - box.left) * (box.bottom - box.top);
+  const boxes = spots.flatMap((spot) => spot.boxes.map((box) => [spot, box])).sort((a, b) => area(b[1]) - area(a[1]));
+  const small = (box) => Math.min(box.right - box.left, box.bottom - box.top) < 0.04;
+  for (const [spot, box] of boxes) stage.append(wire(place(make("div", { className: `box ${spot.level}${small(box) ? " small" : ""}` }), box), spot));
+  spots.forEach((spot, index) => stage.append(wire(make("div", { className: `tag ${spot.level}` }, String(index + 1), make("span", {}, ` ${report.rules[spot.rules[0]]}`)), spot)));
+  section.append(make("ol", { className: "notes" }, ...spots.map((spot, index) => {
+    const names = spot.rules.map((rule) => report.rules[rule]).join(", ");
+    const title = make("div", {}, make("strong", {}, names), make("span", { className: "level" }, report.levels[spot.level]));
+    const note = make("button", { type: "button", className: `note ${spot.level}` },
+      make("span", { className: "number" }, index + 1), title, make("p", {}, `${spot.what}. ${spot.why}`));
+    note.onfocus = () => note.matches(":focus-visible") && activate(spot, false);
+    return make("li", {}, wire(note, spot));
+  })));
+  stage.onclick = (event) => event.target.tagName === "IMG" && activate(null, false);
+  return section;
+}
+
+function wire(node, spot) {
+  node.spot = spot;
+  node.onpointerenter = () => state.pinned || activate(spot, false);
+  node.onpointerleave = () => state.pinned || activate(null, false);
+  node.onclick = () => activate(state.pinned && state.active === spot ? null : spot, true);
+  return node;
+}
+
+function activate(spot, pinned) {
+  state.active = spot;
+  state.pinned = Boolean(spot) && pinned;
+  for (const stage of document.querySelectorAll(".stage")) {
+    const mine = Boolean(spot) && stage.parentNode.id === `slide-${spot.slide}`;
+    if (mine) {
+      const holes = spot.boxes.map((b) => `M${b.left} ${b.top}H${b.right}V${b.bottom}H${b.left}Z`).join("");
+      stage.querySelector(".shade path").setAttribute("d", `M0 0H1V1H0Z${holes}`);
+    }
+    stage.classList.toggle("lit", mine);
+    for (const node of stage.querySelectorAll(".box, .tag")) node.classList.toggle("off", mine && node.spot !== spot);
+  }
+  for (const note of document.querySelectorAll(".note")) note.classList.toggle("on", note.spot === spot);
+  $(".step span").textContent = spot ? `${shown.indexOf(spot) + 1} / ${shown.length}` : "하나씩 보기";
+}
+
+function step(by) {
+  if (!shown.length) return;
+  let index = shown.indexOf(state.active) + by;
+  if (!state.active) index = by > 0 ? shown.findIndex((spot) => spot.slide >= state.here) : shown.findLastIndex((spot) => spot.slide < state.here);
+  const spot = shown[index] ?? shown.at(by > 0 ? 0 : -1);
+  activate(spot, true);
+  document.getElementById(`slide-${spot.slide}`).scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" });
+}
+
+/* How much of the slide a name would hide: contrast inside each cell of a coarse grid. */
+const GRID = 160;
+function detail(image) {
+  if (image.detail) return image.detail;
+  const height = Math.round((GRID * image.naturalHeight) / image.naturalWidth);
+  const canvas = make("canvas", { width: GRID * 4, height: height * 4 });
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+  const cells = new Float32Array(GRID * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < GRID; x++) {
+    let [low, high] = [255, 0];
+    for (let i = 0; i < 16; i++) {
+      const at = ((y * 4 + (i >> 2)) * canvas.width + x * 4 + (i & 3)) * 4;
+      const light = data[at] * 0.3 + data[at + 1] * 0.59 + data[at + 2] * 0.11;
+      low = Math.min(low, light); high = Math.max(high, light);
+    }
+    cells[y * GRID + x] = high - low;
+  }
+  return (image.detail = { cells, height });
+}
+
+/* Put each name where it hides neither another name nor the content, and does not seem to belong to another spot. */
+function placeTags() {
+  const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  for (const stage of document.querySelectorAll(".stage")) {
+    const tags = stage.querySelectorAll(".tag");
+    if (!tags.length) continue;
+    const { clientWidth: width, clientHeight: height } = stage;
+    const { cells, height: rows } = detail(stage.querySelector("img"));
+    const hidden = ({ x, y, w, h }) => {
+      let sum = 0;
+      for (let r = Math.floor((y / height) * rows); r < Math.min(rows, ((y + h) / height) * rows); r++)
+        for (let c = Math.floor((x / width) * GRID); c < Math.min(GRID, ((x + w) / width) * GRID); c++) sum += cells[r * GRID + c] > 40;
+      return sum;
+    };
+    const inside = (box, outer) => box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom;
+    const taken = [];
+    for (const tag of tags) {
+      const [w, h, gap] = [tag.offsetWidth, tag.offsetHeight, 5];
+      const foreign = [...tags].filter((other) => other !== tag).flatMap((other) => other.spot.boxes)
+        .filter((outer) => !tag.spot.boxes.some((box) => inside(box, outer)))
+        .map((box) => ({ x: box.left * width, y: box.top * height, w: (box.right - box.left) * width, h: (box.bottom - box.top) * height }));
+      const places = tag.spot.boxes.flatMap((box, index) => {
+        const [left, right, top, bottom] = [box.left * width, box.right * width, box.top * height, box.bottom * height];
+        const [above, below, middle] = [top - h - gap, bottom + gap, (top + bottom - h) / 2];
+        return [[left, above], [right - w, above], [left, below], [right - w, below], [left, top], [right - w, top], [right - w, bottom - h], [left, bottom - h], [right + gap, middle], [left - w - gap, middle]]
+          .map(([x, y], order) => {
+            const at = { x: Math.min(Math.max(x, 0), width - w), y: Math.min(Math.max(y, 0), height - h), w, h };
+            const moved = Math.abs(at.x - x) + Math.abs(at.y - y);
+            const covered = (areas) => areas.reduce((sum, other) => sum + overlap(at, other), 0);
+            return { at, cost: hidden(at) + covered(taken) + (covered(foreign) / (w * h)) * 60 + moved * 4 + order * 2 + index * 6 };
+          });
+      });
+      const best = places.reduce((a, b) => (b.cost < a.cost ? b : a)).at;
+      tag.style.transform = `translate(${best.x}px, ${best.y}px)`;
+      taken.push(best);
+    }
+  }
+}
+
+/* The current slide is the first one that is not yet scrolled away. */
+function markCurrent() {
+  const current = [...document.querySelectorAll("section")].find((section) => section.getBoundingClientRect().bottom > 120);
+  if (!current) return;
+  state.here = Number(current.id.slice("slide-".length));
+  for (const link of document.querySelectorAll(".thumbs a")) {
+    const here = link.hash === `#${current.id}`;
+    if (here && link.getAttribute("aria-current") !== "true") link.scrollIntoView({ block: "nearest" });
+    link.setAttribute("aria-current", here);
+  }
+}
+
+function draw() {
+  shown = report.spots.filter(visible);
+  const slides = report.slides.filter((slide) => !state.rule || spotsOn(slide).length);
+  drawProblems();
+  drawThumbs(slides);
+  $(".slides").replaceChildren(...slides.map(drawSlide));
+  markCurrent();
+  activate(null, false);
+  Promise.all([...document.querySelectorAll(".stage img")].map((image) => image.decode())).then(placeTags);
+}
+
+document.title = `${report.deck} AI 슬롭`;
+$("h1").textContent = report.deck;
+const total = report.spots.filter(isSlop).length;
+$(".total").textContent = total ? `AI 슬롭 ${total}곳` : "AI 슬롭 없음";
+$(".step").hidden = $("#bare").hidden = !report.spots.length;
+const unchecked = report.slides.filter((slide) => !slide.checked).map((slide) => slide.number);
+if (unchecked.length) $(".notices").append(make("p", { className: "failed" }, `${unchecked.join(", ")}쪽을 검사하지 못했습니다. slide-slop을 다시 실행하세요.`));
+if (report.font_notice) $(".notices").append(make("p", {}, report.font_notice));
+$("#previous").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+$("#bare").onclick = ({ currentTarget }) => {
+  const bare = document.body.classList.toggle("bare");
+  currentTarget.setAttribute("aria-pressed", bare);
+};
+addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === "ArrowRight") step(1);
+  else if (event.key === "ArrowLeft") step(-1);
+  else if (event.key === "Escape") activate(null, false);
+  else return;
+  event.preventDefault();
+});
+draw();
+addEventListener("resize", placeTags);
+addEventListener("scroll", () => requestAnimationFrame(markCurrent), { passive: true });
+</script>
+</body>
+</html>

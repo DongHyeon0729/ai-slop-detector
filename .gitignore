@@ -1,0 +1,54 @@
+# Local settings, credentials and development files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials*.json
+secrets*.json
+.claude/
+.audit/
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Reports may contain the original slides or quotes.
+* 디자인 슬롭/
+* 텍스트 슬롭/
+* 텍스트 슬롭 [0-9]*/
+보고서.json
+report.json
+
+# Input documents
+*.ppt
+*.pptx
+*.potx
+*.ppsx
+*.odp
+*.show
+*.pages
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+*.hwp
+*.hwpx
+*.txt
+*.markdown
+*.md
+*.htm
+*.html
+!/README.md
+!/slide-slop/README.md
+!/text-slop/README.md
+!/slide-slop/src/slide_slop/viewer.html
