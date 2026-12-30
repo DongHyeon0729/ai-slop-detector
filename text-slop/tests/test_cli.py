@@ -5,12 +5,24 @@ import sys
 
 import pytest
 
-CLAUDE = """#!{python}
+AGENT = """#!{python}
 import json, os, sys
+from pathlib import Path
 arguments = sys.argv[1:]
-assert arguments[arguments.index("--tools") + 1] == ""
-schema = json.loads(arguments[arguments.index("--json-schema") + 1])
 prompt = sys.stdin.read()
+codex = Path(__file__).name == "codex"
+if codex:
+    assert arguments[0] == "exec"
+    assert arguments[arguments.index("--model") + 1] == "test-model"
+    assert 'model_reasoning_effort="high"' in arguments
+    schema = json.loads(Path(arguments[arguments.index("--output-schema") + 1]).read_text())
+    assert "혁신적인 결과" in prompt
+    with Path(__file__).with_suffix(".log").open("a") as calls:
+        print("read" if "findings" in schema["properties"] else "check", file=calls)
+else:
+    assert arguments[arguments.index("--tools") + 1] == ""
+    assert "--model" not in arguments and "--effort" not in arguments
+    schema = json.loads(arguments[arguments.index("--json-schema") + 1])
 reply = json.loads(os.environ["REPLY"]) if "REPLY" in os.environ else None
 if reply is None:
     if "findings" in schema["properties"]:
@@ -21,7 +33,10 @@ if reply is None:
     else:
         answer = {{"marks": [{{"id": 0, "refutation": "", "kind": "inflated", "grade": 2, "reason": "근거가 없다."}}]}}
     reply = {{"type": "result", "subtype": "success", "is_error": False, "structured_output": answer}}
-print(json.dumps(reply))
+if codex:
+    Path(arguments[arguments.index("--output-last-message") + 1]).write_text(json.dumps(answer))
+else:
+    print(json.dumps(reply))
 """
 
 
@@ -30,13 +45,16 @@ def run(tmp_path):
     folder = tmp_path / "bin"
     folder.mkdir()
 
-    def go(*arguments, claude=True, **variables):
-        if claude:
-            (folder / "claude").write_text(CLAUDE.format(python=sys.executable))
-            (folder / "claude").chmod(0o755)
-        env = {**os.environ, "PATH": str(folder), **variables}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CODEX", "CLAUDE", "ANTHROPIC", "AI_AGENT"))}
+
+    def go(*arguments, provider="claude", **variables):
+        if provider:
+            (folder / provider).write_text(AGENT.format(python=sys.executable))
+            (folder / provider).chmod(0o755)
         command = [sys.executable, "-m", "text_slop.cli", *map(str, arguments)]
-        return subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+        return subprocess.run(
+            command, capture_output=True, text=True, env={**env, "PATH": str(folder), **variables}, check=False
+        )
 
     return go
 
@@ -56,14 +74,35 @@ def test_the_report_is_written_next_to_the_file(run, report):
     assert "확실 1건, 의심 0건" in done.stdout
     assert str(folder / "report.md") in done.stdout
     assert "우리는 **혁신적인 결과를** 얻었다." in (folder / "report.md").read_text(encoding="utf-8")
-    assert json.loads((folder / "report.json").read_text(encoding="utf-8"))["findings"][0]["kind"] == "inflated"
+    data = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+    assert data["findings"][0]["kind"] == "inflated"
+    assert data["ai_provider"] == "claude" and data["read_by_claude"] is True
 
 
-def test_quick_does_not_need_claude(run, report, tmp_path):
-    done = run("--quick", "-o", tmp_path / "out", report, claude=False)
+def test_all_readings_and_the_final_check_use_the_selected_codex_model(run, report, tmp_path):
+    done = run(
+        report, provider="codex", CODEX_THREAD_ID="test", CODEX_MODEL="test-model", CODEX_REASONING_EFFORT="high"
+    )
 
     assert done.returncode == 0, done.stderr
-    assert (tmp_path / "out" / "보고서.md 텍스트 슬롭" / "report.md").exists()
+    assert done.stderr.count("test-model") == 1
+    calls = (tmp_path / "bin" / "codex.log").read_text().splitlines()
+    assert calls == ["read"] * 7 + ["check"]
+    folder = report.parent / "보고서.md 텍스트 슬롭"
+    data = json.loads((folder / "report.json").read_text())
+    assert data["ai_provider"] == "codex" and data["read_by_claude"] is False
+    assert data["findings"][0]["sure"] is True
+    assert "내용은 검사하지 않았다" not in (folder / "report.md").read_text()
+
+
+def test_quick_does_not_need_an_ai_service(run, report, tmp_path):
+    done = run("--quick", "-o", tmp_path / "out", report, provider=None, CODEX_THREAD_ID="test", CLAUDECODE="1")
+
+    assert done.returncode == 0, done.stderr
+    folder = tmp_path / "out" / "보고서.md 텍스트 슬롭"
+    assert (folder / "report.md").exists()
+    data = json.loads((folder / "report.json").read_text())
+    assert data["ai_provider"] is None and data["read_by_claude"] is False
 
 
 @pytest.mark.parametrize(
@@ -82,7 +121,7 @@ def test_claude_troubles_are_told_in_korean_and_leave_no_report(run, report, rep
 
 
 def test_missing_claude_is_explained(run, report):
-    done = run(report, claude=False)
+    done = run(report, provider=None)
 
     assert done.returncode == 1
     assert "Claude Code를 찾을 수 없습니다" in done.stderr
@@ -102,7 +141,7 @@ def test_files_of_one_name_get_a_report_each(run, tmp_path):
         (tmp_path / name).mkdir()
         (tmp_path / name / "보고서.md").write_text(f"담당: [담당자 입력] {name}\n", encoding="utf-8")
 
-    run("--quick", "-o", tmp_path / "out", tmp_path / "a/보고서.md", tmp_path / "b/보고서.md", claude=False)
+    run("--quick", "-o", tmp_path / "out", tmp_path / "a/보고서.md", tmp_path / "b/보고서.md", provider=None)
 
     reports = sorted((tmp_path / "out").glob("*/report.md"))
     assert [name in r.read_text(encoding="utf-8") for name, r in zip("ab", reports, strict=True)] == [True, True]

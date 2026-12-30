@@ -18,8 +18,8 @@ class Kind:
     name: str  # Korean, shown in the report
     meaning: str  # Korean, one line, shown in the report
     level: Level
-    counts: str = ""  # English guideline for Claude: what is this kind
-    excludes: str = ""  # English guideline for Claude: what looks like it and is not
+    counts: str = ""  # English guideline: what is this kind
+    excludes: str = ""  # English guideline: what looks like it and is not
     proof: str = ""  # English guideline for the check: how to refute it
 
 
@@ -281,16 +281,12 @@ _ALL = [
 
 KINDS: dict[str, Kind] = {k.id: k for k in _ALL}
 
-# Claude reads the document once per group. Few kinds per reading find more than one long list does (Shaib et al., COLM
-# 2026). On a deck with 34 reviewer comments, groups of one to three kinds found 28 of them and groups of two to five
-# found 22 to 26; one kind per reading found no more. Sonnet reads most groups as well as Opus. On a deck read by both, it
-# missed the names without a clear owner and the cryptic shorthand, so Opus reads those two groups.
-READINGS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("sonnet", ("repeat",)),
-    ("sonnet", ("template", "cliche", "closing")),
-    ("sonnet", ("empty", "vague")),
-    ("opus", ("overdetail", "dangling")),
-    ("sonnet", ("inflated", "unsupported")),
-    ("sonnet", ("offtopic", "abrupt")),
-    ("opus", ("awkward", "cryptic")),
+READINGS: tuple[tuple[str, ...], ...] = (
+    ("repeat",),
+    ("template", "cliche", "closing"),
+    ("empty", "vague"),
+    ("overdetail", "dangling"),
+    ("inflated", "unsupported"),
+    ("offtopic", "abrupt"),
+    ("awkward", "cryptic"),
 )

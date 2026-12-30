@@ -9,8 +9,9 @@ from datetime import datetime
 from pathlib import Path
 from threading import Event
 
+from slop_ai import AIError, Client
+
 from slide_slop import deck, judge
-from slide_slop.claude import ClaudeError
 from slide_slop.model import Level, Report, Slide, Spot
 
 WORKERS = 8
@@ -19,23 +20,23 @@ CLEAR_FROM = 6
 WEAK_FROM = 4
 
 
-def check(path: Path, folder: Path, progress: Callable[[int, int], None]) -> Report:
-    """Write the slide pictures into the folder and return the report. Raises DeckError or ClaudeError."""
+def check(path: Path, folder: Path, progress: Callable[[int, int], None], client: Client) -> Report:
+    """Write the slide pictures into the folder and return the report. Raises DeckError or AIError."""
     pictures, replaced_fonts = deck.slides(path)
     overview, total = deck.overview(pictures), len(pictures)
     found: dict[int, list[judge.Candidate]] = {}
-    failure: ClaudeError | None = None
+    failure: AIError | None = None
     stopped = Event()
     with ThreadPoolExecutor(WORKERS) as pool:
         jobs = {
-            pool.submit(_look, stopped, picture, overview, number, total, bool(replaced_fonts)): number
+            pool.submit(_look, stopped, client, picture, overview, number, total, bool(replaced_fonts)): number
             for number, picture in enumerate(pictures, 1)
         }
         try:
             for done, job in enumerate(as_completed(jobs), 1):
                 try:
                     found[jobs[job]] = job.result()
-                except ClaudeError as error:
+                except AIError as error:
                     failure = error
                 progress(done, total)
         except KeyboardInterrupt:
@@ -61,7 +62,7 @@ def _look(stopped: Event, *question: object) -> list[judge.Candidate]:
     for wait in WAITS:
         try:
             return judge.look(*question)[0]
-        except ClaudeError:
+        except AIError:
             if stopped.wait(wait):
                 raise
     return judge.look(*question)[0]

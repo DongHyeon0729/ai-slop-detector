@@ -9,8 +9,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from slop_ai import AIError, Client, add_ai_options
+
 from slide_slop import check, report, viewer
-from slide_slop.claude import ClaudeError
 from slide_slop.deck import DeckError
 from slide_slop.model import Report
 
@@ -29,14 +30,17 @@ def find() -> None:
     parser = argparse.ArgumentParser(prog="slide-slop", description="발표자료의 디자인에서 AI 슬롭을 찾습니다.")
     parser.add_argument("deck", type=Path, help="PPTX나 PDF 파일")
     parser.add_argument("-o", "--output", type=Path, help="보고서 폴더를 만들 곳(기본: 검사한 파일 옆)")
+    add_ai_options(parser)
     arguments = parser.parse_args()
     deck = arguments.deck.expanduser().absolute()
     folder = folder_for(deck, arguments.output and arguments.output.expanduser().absolute())
     if not os.access(next(place for place in (folder, *folder.parents) if place.exists()), os.W_OK):
         sys.exit(f"이 폴더에는 보고서를 저장할 수 없습니다. -o로 다른 폴더를 지정하세요: {folder.parent}")
     try:
-        result = check.check(deck, folder, _progress)
-    except (DeckError, ClaudeError) as error:
+        client = Client.from_args(arguments)
+        print(client.description(), file=sys.stderr, flush=True)
+        result = check.check(deck, folder, _progress, client)
+    except (DeckError, AIError) as error:
         sys.exit(f"\n검사하지 못했습니다. {error}")
     except KeyboardInterrupt:
         sys.exit("\n검사를 멈췄습니다.")

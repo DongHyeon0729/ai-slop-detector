@@ -71,7 +71,7 @@ def test_text_that_looks_like_markup_is_shown_as_it_is(make):
 def test_data_points_at_the_exact_characters(make):
     document = slides(make, "앞 문장이다. 혁신적인 결과를 얻었다.")
 
-    (row,) = data(document, [finding(document, "inflated", (0, "혁신적인 결과"))], True)["findings"]
+    (row,) = data(document, [finding(document, "inflated", (0, "혁신적인 결과"))], "claude")["findings"]
 
     (place,) = row["places"]
     assert document.units[0].text[place["start"] : place["end"]] == place["quote"] == "혁신적인 결과"

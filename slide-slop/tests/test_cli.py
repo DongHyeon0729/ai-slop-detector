@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import unicodedata
 from collections.abc import Callable
 from pathlib import Path
@@ -34,6 +35,34 @@ def test_find_writes_the_report_beside_the_deck_and_prints_it(
     assert "2장 중 2장 검사" in printed.err
     assert len(json.loads((folder / "보고서.json").read_text())["spots"]) == 2
     assert deck.read_bytes() == before
+
+
+def test_codex_receives_both_images_and_the_selected_settings_for_each_slide(
+    ai_bin: Path,
+    make_pdf: Callable[..., Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = ai_bin / "codex"
+    script.write_text(f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+assert args[0] == "exec"
+assert args[args.index("--model") + 1] == "test-model"
+assert 'model_reasoning_effort="high"' in args
+images = [Path(args[i+1]) for i, flag in enumerate(args) if flag in ("-i", "--image")]
+assert len(images) == 2 and all(p.read_bytes().startswith(b"\\x89PNG") for p in images)
+assert "spots" in json.loads(Path(args[args.index("--output-schema") + 1]).read_text())["properties"]
+assert "is slide " in sys.stdin.read()
+Path(args[args.index("--output-last-message") + 1]).write_text({json.dumps({"spots": [SPOT]})!r})
+""")
+    script.chmod(0o755)
+    deck = make_pdf(pages=2)
+    run(monkeypatch, cli.find, deck, "--provider", "codex", "--model", "test-model", "--effort", "high")
+    assert capsys.readouterr().err.count("test-model") == 1
+    report = Report.load(deck.parent / "deck.pdf 디자인 슬롭" / "보고서.json")
+    assert [spot.slide for spot in report.spots] == [1, 2]
 
 
 def test_show_finds_the_report_from_anything_the_user_has_at_hand(
@@ -99,7 +128,7 @@ def test_failures_end_with_a_reason_and_no_report(
 ) -> None:
     fake_claude(fail_on=(1,))
     deck = make_pdf()
-    with pytest.raises(SystemExit, match="limit reached"):
+    with pytest.raises(SystemExit, match="사용 한도"):
         run(monkeypatch, cli.find, deck)
     with pytest.raises(SystemExit, match="파일이 없습니다"):
         run(monkeypatch, cli.find, tmp_path / "none.pptx")

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .claude import Claude
+from slop_ai import Client
+
 from .document import Document
 from .finding import Finding, in_order, overlap
 from .reader import check, read
 from .repetition import repeated_phrases, similar_sentences
 from .rules import by_rule
 
-MOST_COUNTED = 24  # repeats handed to Claude from counting; more would drown the reading's own candidates
+MOST_COUNTED = 24  # repeats handed to the reader from counting; more would drown the reading's own candidates
 
 # Kinds that only make sense across several places are kept apart from the ones that describe a single place.
 _ACROSS = (("repeat", "template"), ("symbol",), ("triad",))
@@ -22,7 +23,7 @@ def _across(kind_id: str) -> tuple[str, ...] | None:
 
 
 def _counted(document: Document) -> list[Finding]:
-    """Wording that comes back in three places or more. Most of it is terms and names, so Claude has to judge it."""
+    """Wording that comes back in three places or more. Most of it is terms and names, so the reader has to judge it."""
     repeats = [r for r in similar_sentences(document) if len(r.spans) >= 3] + repeated_phrases(document)
     repeats.sort(key=lambda r: -len(r.spans) * len(r.words))
     return [
@@ -77,14 +78,14 @@ def merge(findings: list[Finding]) -> list[Finding]:
     return sorted(kept, key=lambda f: (f.first.unit.index, f.first.start))
 
 
-def detect(document: Document, claude: Claude | None, tell: Callable[[str], None] = lambda _: None) -> list[Finding]:
-    """Findings in reading order. Without Claude only what counting can decide."""
+def detect(document: Document, client: Client | None, tell: Callable[[str], None] = lambda _: None) -> list[Finding]:
+    """Findings in reading order. Without AI only what counting can decide."""
     found = by_rule(document)
-    if claude:
-        candidates = read(document, claude)
+    if client:
+        candidates = read(document, client)
         repeats = [f for f in candidates if f.kind_id == "repeat"]
         candidates += [c for c in _counted(document) if not any(_shared(c, r) for r in repeats)]
         tell(f"의심되는 곳 {len(candidates)}건을 찾았습니다. 하나씩 반박해 보고 있습니다.")
-        for f, v in zip(candidates, check(document, candidates, claude), strict=True):
+        for f, v in zip(candidates, check(document, candidates, client), strict=True):
             found.append(_weighed(f.with_(kind_id=v.kind_id, reason=v.reason or f.reason, grade=v.grade)))
     return merge([f for f in found if f.grade > 0])

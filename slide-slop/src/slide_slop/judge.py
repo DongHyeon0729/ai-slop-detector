@@ -1,16 +1,14 @@
-"""Ask Claude where the slop is on one slide."""
+"""Ask where the slop is on one slide."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from slide_slop import claude
+from slop_ai import Client
+
 from slide_slop.deck import Picture
 from slide_slop.model import Box
 from slide_slop.rules import BY_ID, RULES, Rule
-
-MODEL = "claude-sonnet-5-6"
-EFFORT = "medium"
 
 
 def _line(rule: Rule) -> str:
@@ -99,15 +97,14 @@ class Candidate:
 
 
 def look(
-    slide: Picture, overview: Picture, number: int, total: int, fonts_replaced: bool = False, effort: str = EFFORT
+    client: Client, slide: Picture, overview: Picture, number: int, total: int, fonts_replaced: bool = False
 ) -> tuple[list[Candidate], float]:
     question = (
         f"The first image is an overview of all {total} slides. The second image is slide {number}, "
         f"{slide.width} pixels wide and {slide.height} pixels tall. List the AI slop spots on slide {number}."
     )
     question += REPLACED_FONTS if fonts_replaced else ""
-    content = [claude.image(overview.png), claude.image(slide.png), claude.text(question)]
-    answer = claude.ask(SYSTEM, content, SCHEMA, MODEL, effort)
+    answer = client.ask(SYSTEM, question, SCHEMA, images=(overview.png, slide.png), timeout=300)
     found = []
     for raw in answer.data["spots"]:
         boxes = tuple(box for b in raw["boxes"] if (box := Box.from_pixels(b, slide.width, slide.height)))

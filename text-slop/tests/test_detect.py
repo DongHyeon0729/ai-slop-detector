@@ -1,3 +1,5 @@
+from slop_ai import Answer
+
 from text_slop.detect import detect
 from text_slop.document import Role
 
@@ -5,13 +7,13 @@ FILLER = "- " * 900  # makes a document long without giving the counting anythin
 
 
 class Reader:
-    """Stands in for Claude. `marks` are what the reading reports, `verdicts` what the check says about a quote."""
+    """Stands in for the AI client. `marks` are what the reading reports, `verdicts` what the check says about a quote."""
 
     def __init__(self, marks, verdicts):
         self.marks, self.verdicts = marks, verdicts
         self.read = []  # (kinds asked for, text shown) of every reading
 
-    def ask(self, model, system, prompt, schema):
+    def ask(self, system, prompt, schema):
         if "findings" in schema["properties"]:
             wanted = schema["properties"]["findings"]["items"]["properties"]["kind"]["enum"]
             self.read.append((wanted, prompt))
@@ -20,7 +22,7 @@ class Reader:
                 for kind, places in self.marks
                 if kind in wanted
             ]
-            return {"genre_and_reader": "", "findings": found}
+            return Answer({"genre_and_reader": "", "findings": found})
         marks = []
         for block in prompt.split("\n\nMark ")[1:]:
             number, kind = block.split("\n")[0].split(": ")
@@ -36,7 +38,7 @@ class Reader:
                         }
                     )
                     break
-        return {"marks": marks}
+        return Answer({"marks": marks})
 
 
 def found(document, marks, verdicts):
@@ -126,7 +128,7 @@ def test_repeats_that_only_counting_noticed_are_checked_too(make):
     assert (finding.kind_id, len(finding.spans)) == ("repeat", 3)
 
 
-def test_without_claude_only_counting_is_reported(make):
+def test_without_ai_only_counting_is_reported(make):
     document = make("혁신적인 결과를 얻었다. 담당: [담당자 입력]")
 
     assert [f.kind_id for f in detect(document, None)] == ["leftover"]
@@ -143,13 +145,13 @@ def test_a_long_document_is_read_in_parts_and_every_part_is_reported(make):
 
 def test_repetition_is_looked_for_across_the_whole_of_a_long_document(make):
     document = make("처음에 한 말이다.", *[f"{FILLER}{i}번째 날이다." for i in range(35)], "끝에 다시 한 말이다.")
-    claude = Reader([], {})
+    client = Reader([], {})
 
-    detect(document, claude)
+    detect(document, client)
 
     together = {
         kind
-        for kinds, prompt in claude.read
+        for kinds, prompt in client.read
         for kind in kinds
         if "처음에 한 말이다." in prompt and "끝에 다시 한 말이다." in prompt
     }
@@ -160,12 +162,12 @@ def test_repetition_is_looked_for_across_the_whole_of_a_long_document(make):
 def test_running_headers_and_bibliographies_are_not_read(make):
     header, entry = "2026 연구 보고서", "[1] 김하늘, 도서관 이용 연구, 2024."
     document = make((header, Role.FURNITURE, None), "응답 시간은 3초이다.", (entry, Role.REFERENCE, None))
-    claude = Reader([], {})
+    client = Reader([], {})
 
-    detect(document, claude)
+    detect(document, client)
 
-    assert all("응답 시간은 3초이다." in prompt for _, prompt in claude.read)
-    assert not any(header in prompt or entry in prompt for _, prompt in claude.read)
+    assert all("응답 시간은 3초이다." in prompt for _, prompt in client.read)
+    assert not any(header in prompt or entry in prompt for _, prompt in client.read)
 
 
 def test_no_place_is_lost_when_findings_meet(make):

@@ -98,7 +98,7 @@ def summary(findings: list[Finding]) -> list[str]:
     return lines
 
 
-def markdown(document: Document, findings: list[Finding], read_by_claude: bool) -> str:
+def markdown(document: Document, findings: list[Finding], read_by_ai: bool) -> str:
     across, single = numbered(findings)
     out = [
         "# 텍스트 슬롭 검사 결과",
@@ -111,8 +111,8 @@ def markdown(document: Document, findings: list[Finding], read_by_claude: bool) 
         "사람이 쓴 글에도 슬롭은 있으므로, 이 결과로 누가 썼는지는 판단할 수 없다.",
         "",
     ]
-    if not read_by_claude:
-        out += ["Claude 없이 세어서 찾을 수 있는 것만 검사했다. 내용은 검사하지 않았다.", ""]
+    if not read_by_ai:
+        out += ["AI를 사용하지 않고 기호와 반복 표현 등을 검사했다. 내용은 검사하지 않았다.", ""]
     if not findings:
         out += ["찾은 슬롭이 없다.", ""]
     if across:
@@ -135,13 +135,14 @@ def markdown(document: Document, findings: list[Finding], read_by_claude: bool) 
     return "\n".join(out)
 
 
-def data(document: Document, findings: list[Finding], read_by_claude: bool) -> dict:
+def data(document: Document, findings: list[Finding], provider: str | None) -> dict:
     across, single = numbered(findings)
     return {
         "document": document.name,
         "date": date.today().isoformat(),
         "words": document_words(document),
-        "read_by_claude": read_by_claude,
+        "read_by_claude": provider == "claude",
+        "ai_provider": provider,
         "warnings": list(document.warnings),
         "findings": [
             {

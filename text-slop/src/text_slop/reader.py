@@ -1,4 +1,4 @@
-"""Claude reads the document once per group of kinds, then fresh requests argue against what was found."""
+"""Read one group of kinds at a time, then verify the findings in separate requests."""
 
 from __future__ import annotations
 
@@ -7,13 +7,12 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from .claude import Claude
+from slop_ai import Client
+
 from .document import Document, Role, Span, Unit, locate
 from .finding import Finding, in_order
 from .kinds import KINDS, READINGS, Level
 
-# As the check, Opus graded 22 of a reviewer's 34 comments as certain and Sonnet 16.
-CHECK_MODEL = "opus"
 WINDOW = 45_000  # characters of document text per request
 WIDE = 100_000  # the same for kinds that only show when distant parts are read together
 BATCH = 12  # candidates per checking request
@@ -162,11 +161,11 @@ def _width(kind_ids: Iterable[str]) -> int:
     return WIDE if any(KINDS[k].level is Level.DOCUMENT for k in kind_ids) else WINDOW
 
 
-def read(document: Document, claude: Claude) -> list[Finding]:
+def read(document: Document, client: Client) -> list[Finding]:
     units = {u.index: u for u in document.units}
 
-    def one(job: tuple[str, tuple[str, ...], list[Unit]]) -> list[Finding]:
-        model, kind_ids, window = job
+    def one(job: tuple[tuple[str, ...], list[Unit]]) -> list[Finding]:
+        kind_ids, window = job
         part = ""
         if len(window) < len(document.units):
             part = f" This is one part of a longer document.\n\nOutline of the whole document:\n{_outline(document)}"
@@ -174,19 +173,19 @@ def read(document: Document, claude: Claude) -> list[Finding]:
             f"<document>\n{render(document, window)}\n</document>{part}\n\n"
             f"Find every place that fits one of these definitions.\n\n{_guide(kind_ids)}"
         )
-        reply = claude.ask(model, _READER, prompt, _reading_schema(kind_ids))
+        reply = client.ask(_READER, prompt, _reading_schema(kind_ids)).data
         found = []
         for f in reply["findings"]:
             if spans := _spans(units, f["places"]):
                 found.append(Finding(f["kind"], spans, f["reason"].strip(), "reader"))
         return found
 
-    jobs = [(model, kind_ids, w) for model, kind_ids in READINGS for w in _windows(document, _width(kind_ids))]
+    jobs = [(kind_ids, w) for kind_ids in READINGS for w in _windows(document, _width(kind_ids))]
     with ThreadPoolExecutor(WORKERS) as pool:
         return [f for found in pool.map(one, jobs) for f in found]
 
 
-SHOWN = 12  # places of one finding that are quoted to Claude
+SHOWN = 12  # quotes per finding in the review
 
 
 def _show(document: Document, spans: tuple[Span, ...]) -> str:
@@ -207,7 +206,7 @@ def _context(document: Document, findings: list[Finding]) -> str:
     return f"Outline:\n{_outline(document)}\n\nParts:\n{render(document, [u for u in document.units if u.index in wanted])}"
 
 
-READ_KINDS = tuple(i for _, ids in READINGS for i in ids)
+READ_KINDS = tuple(i for ids in READINGS for i in ids)
 
 
 @dataclass(frozen=True)
@@ -241,7 +240,7 @@ _VERDICTS = {
 }
 
 
-def check(document: Document, findings: list[Finding], claude: Claude) -> list[Verdict]:
+def check(document: Document, findings: list[Finding], client: Client) -> list[Verdict]:
     """A fresh request argues against each finding and grades what is left."""
 
     def one(batch: list[tuple[int, Finding]]) -> dict[int, Verdict]:
@@ -253,7 +252,7 @@ def check(document: Document, findings: list[Finding], claude: Claude) -> list[V
             f"{_guide(READ_KINDS, proof=True)}\n\nMarks to grade\n\n{marks}\n\n"
             "Answer for every mark. In `reason` write the Korean reason to show the user if the mark is right."
         )
-        reply = claude.ask(CHECK_MODEL, _CHECKER, prompt, _VERDICTS)
+        reply = client.ask(_CHECKER, prompt, _VERDICTS).data
         return {m["id"]: Verdict(m["grade"], m["kind"], m["reason"].strip()) for m in reply["marks"]}
 
     numbered = list(enumerate(findings))

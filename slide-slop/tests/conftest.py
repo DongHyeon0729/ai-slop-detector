@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -32,18 +33,25 @@ def make_pdf(tmp_path: Path) -> Callable[..., Path]:
 
 
 @pytest.fixture
-def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
-    """Put a claude command on the PATH that answers every slide the same way, except the slides told to fail."""
+def ai_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for key in list(os.environ):
+        if key.startswith(("CODEX", "CLAUDE", "ANTHROPIC", "AI_AGENT")):
+            monkeypatch.delenv(key)
     folder = tmp_path / "bin"
     folder.mkdir()
     monkeypatch.setenv("PATH", str(folder))
     monkeypatch.setattr(check, "WAITS", (0, 0))
     monkeypatch.setattr(cli, "LAST", tmp_path / "state/last")
 
+    return folder
+
+
+@pytest.fixture
+def fake_claude(ai_bin: Path) -> Callable[..., None]:
     def install(spots: list[dict[str, object]] | None = None, fail_on: tuple[int, ...] = ()) -> None:
         answer = {"type": "result", "structured_output": {"spots": spots or []}, "total_cost_usd": 0.05}
         failure = {"type": "result", "is_error": True, "result": "limit reached"}
-        script = folder / "claude"
+        script = ai_bin / "claude"
         script.write_text(
             f"#!{sys.executable}\n"
             "import sys\n"

@@ -34,3 +34,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.hatch.build.targets.wheel.force-include]
+"../shared/slop_ai.py" = "slop_ai.py"
+"../shared/slop_session.py" = "slop_session.py"
