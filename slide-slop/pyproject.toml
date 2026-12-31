@@ -2,6 +2,7 @@
 name = "slide-slop"
 version = "0.1.0"
 description = "Finds AI slop in the design of any slide deck and shows where it is."
+license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 dependencies = ["fonttools>=4.60", "pymupdf>=1.26"]
 
