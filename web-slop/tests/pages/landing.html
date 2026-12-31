@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landing</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; color: #111827; }
+  header, section { padding: 80px 40px; }
+  .eyebrow { margin: 0; color: #6366f1; font-size: 12px; text-transform: uppercase; letter-spacing: 2px; }
+  h1 { font-size: 48px; margin: 8px 0; }
+  h1 span { color: #6366f1; }
+  h1 .word { display: inline-block; color: inherit; }
+  .grid { display: flex; flex-wrap: wrap; gap: 20px; }
+  .card { box-sizing: border-box; width: 300px; height: 200px; padding: 24px; border: 1px solid #e5e7eb; border-radius: 16px; }
+  .tile { width: 48px; height: 48px; border-radius: 12px; background: #eef2ff; }
+  .glowing { position: relative; height: 120px; }
+  .glowing::before { content: ""; position: absolute; width: 200px; height: 80px; background: #a855f7; filter: blur(40px); }
+  @keyframes pulse { to { opacity: .4; } }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; animation: pulse 1s infinite; }
+  .card:first-child { transition: transform .2s; }
+  .card:first-child:hover { transform: translateY(-6px); }
+</style>
+</head>
+<body>
+<header>
+  <p class="eyebrow">Features</p>
+  <h1><span class="word">Ship</span> <span class="word">it</span> <span>faster</span></h1>
+  <span class="dot"></span>
+  <div class="glowing"></div>
+</header>
+<section>
+  <div class="grid">
+    <div class="card" id="first"><div class="tile"></div><h3>Fast sync</h3><p>Keeps in step.</p></div>
+    <div class="card"><div class="tile"></div><h3>Safe</h3><p>Stays safe.</p></div>
+    <div class="card"><div class="tile"></div><h3>Small</h3><p>Stays small.</p></div>
+  </div>
+</section>
+</body>
+</html>

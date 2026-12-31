@@ -1,0 +1,38 @@
+[project]
+name = "web-slop"
+version = "0.1.0"
+description = "Finds AI slop in the UI and UX of any web page and shows where it is."
+requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+dependencies = ["playwright>=1.56"]
+
+[project.scripts]
+web-slop = "web_slop.cli:find"
+web-slop-show = "web_slop.cli:show"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+artifacts = ["src/web_slop/viewer.html"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/web_slop"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"../shared/slop_ai.py" = "slop_ai.py"
+"../shared/slop_session.py" = "slop_session.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

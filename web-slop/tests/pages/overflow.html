@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overflow</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; }
+  .wide { width: 612px; background: #fde68a; }
+  .strip { overflow-x: auto; }
+  .strip div { width: 900px; }
+</style>
+</head>
+<body>
+<p>Text</p>
+<div class="wide"><p>Too wide for a phone</p></div>
+<div class="strip"><div>Scrolls on its own</div></div>
+</body>
+</html>

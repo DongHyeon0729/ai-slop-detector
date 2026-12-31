@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 슬롭</title>
+<style>
+:root {
+  --paper: #e4e4e4; --ink: #202020; --quiet: #505050; --line: #c4c4c4; --hover: #d8d8d8;
+  --clear: #b4232a; --weak: #8b4d00; --minor: #555555;
+  --ease: 140ms cubic-bezier(.2, 0, 0, 1);
+  --bar: 52px; --map: 96px; --notes: 300px;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 15px/1.5 Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
+[hidden] { display: none !important; }
+.clear { --level: var(--clear); --style: solid; }
+.weak { --level: var(--weak); --style: dashed; }
+.minor { --level: var(--minor); --style: dotted; }
+
+header { position: sticky; top: 0; z-index: 8; min-height: var(--bar); display: flex; align-items: center; gap: 4px 20px; padding: 4px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+h1 { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.total { white-space: nowrap; }
+.only { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 30ch; border-bottom: 2px solid var(--ink); font-weight: 600; }
+.spring { flex: 1; }
+.tools { display: flex; align-items: center; gap: 16px; }
+.views { display: flex; gap: 14px; white-space: nowrap; }
+.views button, .problems button { padding: 6px 0; border-bottom: 2px solid transparent; transition: border-color var(--ease); }
+.views button:hover, .problems button:hover { border-color: #8a8a8a; }
+.views button[aria-pressed=true], .problems button[aria-pressed=true] { border-color: var(--ink); font-weight: 600; }
+.problems .more { color: var(--quiet); }
+.views span, .problems span { color: var(--quiet); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.step { display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.step span { min-width: 58px; text-align: center; white-space: nowrap; }
+.icon { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 6px; transition: background var(--ease), opacity var(--ease); }
+.icon:hover { background: var(--hover); }
+.icon:active { opacity: .6; }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon .slash { stroke-dasharray: 26; stroke-dashoffset: 26; transition: stroke-dashoffset var(--ease); }
+.icon[aria-pressed=true] .slash { stroke-dashoffset: 0; }
+
+.body { display: grid; grid-template-columns: calc(var(--map) + 32px) minmax(0, 1fr); }
+.rail { position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); padding: 16px 12px 16px 20px; }
+.map { position: relative; width: var(--map); background: #fff; cursor: pointer; touch-action: none; user-select: none; }
+.map img { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.map i { position: absolute; min-width: 5px; min-height: 4px; border: 1.5px var(--style) var(--level); background: color-mix(in srgb, var(--level) 28%, transparent); transition: opacity var(--ease); }
+.map i.wide { background: none; }
+.map i.on { background: var(--level); z-index: 1; }
+.map .window { position: absolute; left: -4px; right: -4px; border: 2px solid var(--ink); pointer-events: none; }
+.map .unchecked { position: absolute; left: 0; right: 0; background: rgb(120 120 120 / .55); }
+
+main { padding: 16px 20px 40vh 4px; min-width: 0; }
+.notices p { margin-bottom: 8px; font-weight: 600; color: var(--clear); }
+.problems { display: flex; flex-wrap: wrap; gap: 0 20px; list-style: none; padding: 0; margin-bottom: 16px; }
+.sheet { max-width: calc(var(--width) * 1px + var(--notes) + 24px); margin: 0 auto; }
+.whole { margin-bottom: 20px; }
+.whole h2 { font-size: 15px; font-weight: 600; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.whole ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; list-style: none; padding: 0; }
+.whole .note { border-top-color: transparent; }
+.none { font-size: 22px; font-weight: 600; margin-bottom: 16px; }
+.columns { display: grid; grid-template-columns: minmax(0, calc(var(--width) * 1px)) var(--notes); gap: 24px; align-items: start; }
+
+.stage { position: relative; background: #fff; outline: 0 var(--style, solid) var(--level, transparent); outline-offset: 3px; }
+.stage.all { outline-width: 4px; }
+.stage img { position: absolute; left: 0; width: 100%; display: block; }
+.stage .unchecked { position: absolute; left: 0; right: 0; border: 2px dashed var(--ink); background: repeating-linear-gradient(135deg, rgb(0 0 0 / .14) 0 2px, transparent 2px 9px); pointer-events: none; }
+.stage .unchecked span { position: absolute; left: 0; top: 0; padding: 1px 7px; font-size: 13px; background: var(--ink); color: #fff; }
+.cut { padding: 8px 0; border-top: 2px dashed var(--ink); font-size: 14px; color: var(--quiet); }
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.shade { opacity: 0; transition: opacity var(--ease); }
+.stage.lit .shade { opacity: 1; }
+.box { position: absolute; outline: 2.5px var(--style) var(--level); outline-offset: 1.5px; box-shadow: 0 0 0 5.5px rgb(255 255 255 / .85); cursor: pointer; transition: opacity var(--ease); }
+.box.small { outline-width: 2px; outline-offset: 1px; box-shadow: 0 0 0 4px rgb(255 255 255 / .85); }
+.tag { position: absolute; z-index: 2; left: 0; top: 0; padding: 1px 7px 2px; font-size: 13px; line-height: 19px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: #fff; background: var(--level); box-shadow: 0 0 0 1.5px #fff; transition: opacity var(--ease); }
+.tag.compact { min-width: 22px; padding: 1px 4px 2px; text-align: center; }
+.tag.compact span { display: none; }
+.leader { stroke: var(--level); stroke-width: 1.5; transition: opacity var(--ease); }
+.stage.lit .off { opacity: 0; }
+
+.notes { position: relative; list-style: none; padding: 0; }
+.notes li { position: absolute; left: 0; right: 0; top: 0; transition: top var(--ease); }
+.note { display: grid; grid-template-columns: 30px minmax(0, 1fr); width: 100%; padding: 6px 8px 9px 0; border-top: 1px solid var(--line); line-height: 1.45; transition: background var(--ease); }
+.note:hover, .note.on { background: var(--hover); }
+.note.on { border-top-color: var(--ink); }
+.note .number { grid-column: 1; grid-row: 1 / span 3; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--level); text-align: center; }
+.note strong { font-weight: 600; }
+.note small { font-size: 13px; color: var(--quiet); margin-left: 6px; white-space: nowrap; }
+.note span { grid-column: 2; }
+.note .why { color: var(--quiet); font-size: 14px; }
+
+.card { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; display: flex; align-items: start; padding: 4px 8px 12px; background: var(--paper); border-top: 2px solid var(--ink); max-height: 45vh; overflow-y: auto; animation: rise var(--ease); }
+.card .note { border: 0; background: none; cursor: default; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+.bare .box, .bare .tag, .bare .stage .layer, .bare .map i { opacity: 0; pointer-events: none; }
+.bare .stage.all { outline-width: 0; }
+
+@media (max-width: 1100px) { :root { --map: 64px; --notes: 260px; } }
+@media (max-width: 979px) {
+  :root { --map: 44px; }
+  .columns { grid-template-columns: minmax(0, calc(var(--width) * 1px)); justify-content: center; }
+  .columns .notes { display: none; }
+  .sheet { max-width: calc(var(--width) * 1px); }
+  main { padding-bottom: 50vh; }
+}
+@media (min-width: 980px) { .card { display: none; } }
+@media (max-width: 759px) {
+  header { flex-wrap: wrap; padding: 4px 10px; gap: 0 10px; }
+  h1 { flex: 1; }
+  .only { max-width: 14ch; }
+  .problems { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; padding: 0 2px; }
+  .spring { display: none; }
+  .tools { width: 100%; justify-content: space-between; gap: 6px; }
+}
+@media (max-width: 599px) {
+  :root { --map: 22px; }
+  .body { grid-template-columns: calc(var(--map) + 14px) minmax(0, 1fr); }
+  .rail { padding: 10px 4px 10px 8px; }
+  main { padding: 10px 10px 50vh 2px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1></h1>
+  <p class="total"></p>
+  <button class="only" hidden></button>
+  <span class="spring"></span>
+  <div class="tools">
+    <div class="views" role="group" aria-label="화면"></div>
+    <div class="step">
+      <button class="icon" id="previous" aria-label="이전 곳" title="이전 곳(왼쪽 방향키)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <span aria-live="polite"></span>
+      <button class="icon" id="next" aria-label="다음 곳" title="다음 곳(오른쪽 방향키)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <button class="icon" id="bare" aria-pressed="false" aria-label="표시 숨기기" title="표시 숨기기"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path class="slash" d="M4 20L20 4"/></svg></button>
+  </div>
+</header>
+<div class="body">
+  <div class="rail"><div class="map" aria-hidden="true"></div></div>
+  <main>
+    <div class="notices"></div>
+    <ul class="problems" aria-label="문제별로 보기"></ul>
+    <div class="sheet"></div>
+  </main>
+</div>
+<div class="card" hidden></div>
+<script>
+const report = /*REPORT*/null;
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const roomy = matchMedia("(min-width: 980px)");
+const isSlop = (spot) => spot.level !== "minor";
+const count = (number) => number.toLocaleString("ko-KR");
+const inView = (screen) => report.spots.filter((spot) => spot.screen === screen);
+const firstScreen = (report.views.find((view) => inView(view.screen).some(isSlop)) ?? report.views.find((view) => inView(view.screen).length) ?? report.views[0])?.screen;
+const PROBLEMS = 7; // named before the rest is folded
+const state = { screen: firstScreen, rule: null, allProblems: false, active: null, pinned: false };
+let shown = [];
+let tagTop = new Map();
+
+function make(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attributes = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+const visible = (spot) => (state.rule === "minor" ? !isSlop(spot) : isSlop(spot) && (!state.rule || spot.rules.includes(state.rule)));
+const view = () => report.views.find((item) => item.screen === state.screen);
+const here = () => shown.filter((spot) => spot.screen === state.screen);
+const ruleName = (rule) => report.rules[rule] ?? rule;
+const percent = (value) => `${value * 100}%`;
+const area = (box) => (box.right - box.left) * (box.bottom - box.top);
+
+function place(node, box, page) {
+  Object.assign(node.style, {
+    left: percent(box.left / page.width), top: percent(box.top / page.height),
+    width: percent((box.right - box.left) / page.width), height: percent((box.bottom - box.top) / page.height),
+  });
+  return node;
+}
+function band(node, top, height, page) {
+  Object.assign(node.style, { top: percent(top / page.height), height: percent(height / page.height) });
+  return node;
+}
+/* Half a pixel of overlap closes the hairline that scaling can leave between two slices. */
+function picture(tile, page) {
+  const image = band(make("img", { src: tile.image, alt: "" }), tile.top, tile.height, page);
+  image.style.height = `calc(${image.style.height} + .5px)`;
+  return image;
+}
+
+function drawHeader() {
+  $(".views").replaceChildren(...(report.views.length > 1 ? report.views : []).map((item) => {
+    const button = make("button", { type: "button", onclick: () => show(item.screen) }, report.screens[item.screen],
+      make("span", {}, shown.filter((spot) => spot.screen === item.screen).length));
+    button.dataset.screen = item.screen;
+    button.setAttribute("aria-pressed", item.screen === state.screen);
+    return button;
+  }));
+  const only = $(".only");
+  only.hidden = !state.rule;
+  if (state.rule) {
+    const name = state.rule === "minor" ? report.levels.minor : ruleName(state.rule);
+    only.textContent = `${name} x`;
+    only.setAttribute("aria-label", `${name}만 보기 해제`);
+  }
+}
+
+function drawProblems() {
+  const counts = new Map();
+  for (const spot of report.spots.filter(isSlop)) for (const rule of spot.rules) counts.set(rule, (counts.get(rule) ?? 0) + 1);
+  const problems = [...counts].sort((a, b) => b[1] - a[1]);
+  const minor = report.spots.filter((spot) => !isSlop(spot)).length;
+  const listed = state.allProblems || problems.length <= PROBLEMS + 1 ? problems : problems.slice(0, PROBLEMS);
+  const choice = (rule, name, number) => {
+    const button = make("button", { type: "button", onclick: () => filter(state.rule === rule ? null : rule) }, name, make("span", {}, number));
+    button.dataset.rule = rule;
+    button.setAttribute("aria-pressed", state.rule === rule);
+    return button;
+  };
+  const items = listed.map(([rule, number]) => choice(rule, ruleName(rule), number));
+  if (listed.length < problems.length) {
+    const showAll = () => { state.allProblems = true; drawProblems(); };
+    items.push(make("button", { type: "button", className: "more", onclick: showAll }, `${problems.length - listed.length}가지 더`));
+  }
+  if (minor) items.push(choice("minor", report.levels.minor, minor));
+  $(".problems").replaceChildren(...items.map((button) => make("li", {}, button)));
+}
+
+function noteFor(spot) {
+  const small = make("small", {}, report.levels[spot.level] + (spot.places.length > 1 ? `, 표시 ${spot.places.length}개` : ""));
+  const note = make("button", { type: "button", className: `note ${spot.level}` },
+    make("span", { className: "number" }, spot.number),
+    make("span", {}, make("strong", {}, spot.rules.map(ruleName).join(", ")), small),
+    make("span", {}, spot.what),
+    make("span", { className: "why" }, spot.why));
+  note.dataset.number = spot.number;
+  return note;
+}
+
+function drawSheet() {
+  const page = view();
+  const spots = here();
+  const whole = spots.filter((spot) => !spot.places.length);
+  const placed = spots.filter((spot) => spot.places.length);
+  const sheet = $(".sheet");
+  sheet.replaceChildren();
+  if (!page) return;
+  document.documentElement.style.setProperty("--width", page.width);
+
+  const checked = report.page_checked && !page.left_out && page.tiles.every((tile) => tile.checked);
+  if (!report.spots.some(isSlop) && !state.rule) sheet.append(make("p", { className: "none" }, nothing));
+  else if (!spots.length && checked && !state.rule) sheet.append(make("p", { className: "none" }, `${report.screens[page.screen]} 화면에는 AI 슬롭 없음`));
+
+  if (whole.length) sheet.append(make("section", { className: "whole" }, make("h2", {}, "페이지 전체"),
+    make("ol", {}, ...whole.map((spot) => make("li", {}, wire(noteFor(spot), spot, "note"))))));
+
+  const stage = make("div", { className: "stage" });
+  stage.style.aspectRatio = `${page.width} / ${page.height}`;
+  stage.append(...page.tiles.map((tile) => picture(tile, page)));
+  for (const tile of page.tiles.filter((item) => !item.checked))
+    stage.append(band(make("div", { className: "unchecked" }, make("span", {}, "검사하지 못한 부분")), tile.top, tile.height, page));
+
+  const full = { x: 0, y: 0, width: page.width, height: page.height };
+  const mask = svg("mask", { id: "holes", maskUnits: "userSpaceOnUse", ...full });
+  const shade = svg("svg", { class: "layer shade", viewBox: `0 0 ${page.width} ${page.height}`, preserveAspectRatio: "none" },
+    mask, svg("rect", { ...full, fill: "rgb(20,20,20)", "fill-opacity": ".58", mask: "url(#holes)" }));
+  stage.append(shade);
+
+  const boxes = placed.flatMap((spot) => spot.places.map(({ box }) => [spot, box])).sort((a, b) => area(b[1]) - area(a[1]));
+  for (const [spot, box] of boxes) {
+    const small = Math.min(box.right - box.left, box.bottom - box.top) < 40;
+    const node = place(make("div", { className: `box ${spot.level}${small ? " small" : ""}` }), box, page);
+    node.dataset.number = spot.number;
+    stage.append(wire(node, spot, "picture"));
+  }
+  stage.append(svg("svg", { class: "layer leaders" }));
+  for (const spot of placed) {
+    const tag = make("button", { type: "button", tabIndex: -1, className: `tag ${spot.level}` }, String(spot.number), make("span", {}, ` ${ruleName(spot.rules[0])}`));
+    tag.setAttribute("aria-label", `${spot.number} ${ruleName(spot.rules[0])}`);
+    tag.dataset.number = spot.number;
+    stage.append(wire(tag, spot, "picture"));
+  }
+  stage.onclick = (event) => event.target.closest(".box, .tag") || activate(null);
+
+  const column = make("div", {}, stage);
+  if (page.left_out) column.append(make("p", { className: "cut" }, `아래 ${count(page.left_out)}px 생략`));
+  const notes = make("ol", { className: "notes" }, ...placed.map((spot) => make("li", {}, wire(noteFor(spot), spot, "note"))));
+  sheet.append(make("div", { className: "columns" }, column, notes));
+}
+
+function drawMap() {
+  const page = view();
+  const map = $(".map");
+  map.replaceChildren();
+  if (!page) return;
+  const room = innerHeight - $("header").offsetHeight - 32;
+  map.style.height = `${Math.min(room, (map.clientWidth * page.height) / page.width)}px`;
+  map.append(...page.tiles.map((tile) => picture(tile, page)));
+  for (const tile of page.tiles.filter((item) => !item.checked)) map.append(band(make("div", { className: "unchecked" }), tile.top, tile.height, page));
+  for (const spot of here()) for (const { box } of spot.places) {
+    /* A fill on a mark that covers much of the page would tint the whole map. */
+    const wide = area(box) > page.width * page.height / 4;
+    const mark = place(make("i", { className: wide ? `${spot.level} wide` : spot.level }), box, page);
+    mark.spot = spot;
+    map.append(mark);
+  }
+  map.append(make("div", { className: "window" }));
+  moveWindow();
+}
+
+function moveWindow() {
+  const page = view();
+  const [stage, frame] = [$(".stage"), $(".map .window")];
+  if (!stage || !frame) return;
+  const { top, height } = stage.getBoundingClientRect();
+  const from = Math.min(Math.max(($("header").offsetHeight - top) / height, 0), 1);
+  const to = Math.min(Math.max((innerHeight - top) / height, 0), 1);
+  band(frame, from * page.height, (to - from) * page.height, page);
+}
+
+function jump(event) {
+  const [map, stage] = [$(".map"), $(".stage")];
+  if (!stage) return;
+  const at = (event.clientY - map.getBoundingClientRect().top) / map.clientHeight;
+  const { top, height } = stage.getBoundingClientRect();
+  scrollTo({ top: scrollY + top + at * height - innerHeight / 2, behavior: "auto" });
+}
+
+function wire(node, spot, from) {
+  node.spot = spot;
+  const note = from === "note";
+  node.onpointerenter = (event) => event.pointerType === "mouse" && !state.pinned && activate(spot, { from });
+  node.onpointerleave = (event) => event.pointerType === "mouse" && !state.pinned && activate(null);
+  node.onclick = () => {
+    const off = state.pinned && state.active === spot;
+    activate(off ? null : spot, { pinned: true, from });
+    if (!off && note) reveal(spot);
+  };
+  if (note) node.onfocus = () => node.matches(":focus-visible") && activate(spot, { from });
+  return node;
+}
+
+function activate(spot, { pinned = false, from = "picture" } = {}) {
+  state.active = spot;
+  state.pinned = Boolean(spot) && pinned;
+  if (pinned && spot) bare(false);
+  const page = view();
+  const stage = $(".stage");
+  if (stage) {
+    const placed = Boolean(spot?.places.length);
+    if (placed) $("#holes").replaceChildren(
+      svg("rect", { x: 0, y: 0, width: page.width, height: page.height, fill: "white" }),
+      ...spot.places.map(({ box }) => svg("rect", { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top, fill: "black" })));
+    stage.classList.toggle("lit", placed);
+    stage.classList.toggle("all", Boolean(spot) && !placed);
+    stage.classList.remove("clear", "weak", "minor");
+    if (spot && !placed) stage.classList.add(spot.level);
+    for (const node of stage.querySelectorAll(".box, .tag, .leader")) node.classList.toggle("off", placed && node.dataset.number !== String(spot.number));
+  }
+  for (const note of $$(".sheet .note")) note.classList.toggle("on", note.spot === spot);
+  for (const mark of $$(".map i")) mark.classList.toggle("on", mark.spot === spot);
+  $(".step span").textContent = spot ? `${shown.indexOf(spot) + 1} / ${shown.length}` : `${shown.length}곳`;
+
+  const card = $(".card");
+  card.hidden = !state.pinned;
+  if (state.pinned) {
+    const close = make("button", { type: "button", className: "icon", onclick: () => activate(null) });
+    close.setAttribute("aria-label", "닫기");
+    close.append(svg("svg", { viewBox: "0 0 24 24" }, svg("path", { d: "M6 6l12 12M18 6L6 18" })));
+    card.replaceChildren(noteFor(spot), close);
+  }
+  /* A note under the pointer must not move, so only the picture, a click and the keys rearrange them. */
+  if (spot && (from !== "note" || pinned)) arrange(spot);
+}
+
+/* Notes keep the order of their numbers and sit as level with their tags as that allows. The chosen one gets
+   exactly the height of its tag and the others make room. */
+function arrange(chosen) {
+  const list = $(".sheet .notes");
+  if (!list || !roomy.matches) return;
+  const items = [...list.children].map((item) => ({ item, spot: item.firstChild.spot, height: item.offsetHeight }));
+  let level = Infinity;
+  for (const entry of items.toReversed()) {
+    /* A tag far down must not push the notes after it below their own tags. */
+    level = Math.min(level, tagTop.get(entry.spot) - 6);
+    entry.level = level;
+  }
+  const settle = (from, end) => {
+    for (const entry of items.slice(from)) {
+      entry.top = Math.max(entry.level, end);
+      end = entry.top + entry.height;
+    }
+  };
+  settle(0, 0);
+  const at = items.findIndex((entry) => entry.spot === chosen);
+  if (at >= 0) {
+    items[at].top = Math.max(tagTop.get(chosen) - 6, items.slice(0, at).reduce((sum, entry) => sum + entry.height, 0));
+    for (let i = at - 1; i >= 0; i--) items[i].top = Math.min(items[i].top, items[i + 1].top - items[i].height);
+    settle(at + 1, items[at].top + items[at].height);
+  }
+  for (const { item, top } of items) item.style.top = `${top}px`;
+  list.style.height = `${items.length ? items.at(-1).top + items.at(-1).height : 0}px`;
+}
+
+function reveal(spot) {
+  const target = spot.places.length ? $(".stage") : $(".whole");
+  const offset = spot.places.length ? tagTop.get(spot) - innerHeight * 0.25 : -$("header").offsetHeight - 12;
+  scrollTo({ top: scrollY + target.getBoundingClientRect().top + offset, behavior: calm.matches ? "auto" : "smooth" });
+}
+
+function step(by) {
+  if (!shown.length) return;
+  let index = shown.indexOf(state.active) + by;
+  if (!state.active) {
+    const stage = $(".stage");
+    const passed = stage ? $("header").offsetHeight - stage.getBoundingClientRect().top : 0;
+    const ahead = (spot) => spot.screen === state.screen && (!spot.places.length ? passed <= 0 : tagTop.get(spot) >= passed);
+    index = by > 0 ? shown.findIndex(ahead) : shown.findLastIndex((spot) => spot.screen === state.screen && !ahead(spot));
+  }
+  const spot = shown[index] ?? shown.at(by > 0 ? 0 : -1);
+  if (spot.screen !== state.screen) show(spot.screen);
+  activate(spot, { pinned: true, from: "key" });
+  reveal(spot);
+}
+
+/* How much of the page a tag would hide: contrast inside each cell of a coarse grid. */
+const GRID = 160;
+function detail(page) {
+  const cell = page.width / GRID;
+  const cells = new Uint8Array(GRID * Math.ceil(page.height / cell));
+  const images = $$(".stage img");
+  page.tiles.forEach((tile, index) => {
+    const rows = Math.max(1, Math.round(tile.height / cell));
+    const canvas = make("canvas", { width: GRID * 4, height: rows * 4 });
+    const pen = canvas.getContext("2d", { willReadFrequently: true });
+    if (images[index].naturalWidth) pen.drawImage(images[index], 0, 0, canvas.width, canvas.height);
+    const { data } = pen.getImageData(0, 0, canvas.width, canvas.height);
+    const first = Math.round(tile.top / cell);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < GRID; x++) {
+      let [low, high] = [255, 0];
+      for (let i = 0; i < 16; i++) {
+        const at = ((y * 4 + (i >> 2)) * canvas.width + x * 4 + (i & 3)) * 4;
+        const light = data[at] * 0.3 + data[at + 1] * 0.59 + data[at + 2] * 0.11;
+        low = Math.min(low, light); high = Math.max(high, light);
+      }
+      cells[(first + y) * GRID + x] = high - low > 40;
+    }
+  });
+  return cells;
+}
+
+const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/* Put each tag where it hides neither another tag nor a small marked thing, near the place it names. */
+function placeTags() {
+  const page = view();
+  const stage = $(".stage");
+  if (!stage) return;
+  const tags = [...stage.querySelectorAll(".tag")];
+  const { clientWidth: width, clientHeight: height } = stage;
+  const scale = width / page.width;
+  const rect = (box) => ({ x: box.left * scale, y: box.top * scale, w: (box.right - box.left) * scale, h: (box.bottom - box.top) * scale });
+  const cells = detail(page);
+  const side = width / GRID;
+  const hidden = ({ x, y, w, h }) => {
+    let sum = 0;
+    for (let r = Math.floor(y / side); r < (y + h) / side; r++)
+      for (let c = Math.floor(x / side); c < Math.min(GRID, (x + w) / side); c++) sum += cells[r * GRID + c] ?? 0;
+    return sum;
+  };
+  const every = tags.flatMap((tag) => tag.spot.places.map(({ box }) => ({ spot: tag.spot, ...rect(box) })));
+  const taken = [];
+  const lines = [];
+  const size = (tag, compact) => {
+    tag.classList.toggle("compact", compact);
+    return [tag.offsetWidth, tag.offsetHeight];
+  };
+  const best = (tag, compact) => {
+    const [w, h] = size(tag, compact);
+    const holds = (box) => (box.w > w * 1.5 && box.h > h * 3) || (box.w > w * 4 && box.h > h * 1.5);
+    let found = null;
+    const offer = (x, y, box, extra) => {
+      const at = { x: Math.min(Math.max(x, 0), width - w), y: Math.min(Math.max(y, 0), Math.max(height - h, 0)), w, h };
+      const apart = Math.hypot(Math.max(box.x - at.x - w, 0, at.x - box.x - box.w), Math.max(box.y - at.y - h, 0, at.y - box.y - box.h));
+      let cost = extra + apart * 2;
+      for (const other of taken) if (overlap(at, { x: other.x - 2, y: other.y - 2, w: other.w + 4, h: other.h + 4 })) cost += 1e6;
+      if (found && cost >= found.cost) return;
+      const own = tag.spot.places.map(({ box: raw }) => rect(raw));
+      for (const other of every) {
+        const covered = overlap(at, other);
+        if (!covered) continue;
+        if (!holds(other)) cost += (other.spot === tag.spot ? 3e4 : 1e4) * (covered / (w * h)) + 500;
+        /* Inside a box that does not surround its own place, a tag reads as naming that box. */
+        else if (other.spot !== tag.spot) cost += own.some((mine) => overlap(mine, other) >= mine.w * mine.h * 0.9) ? (covered / (w * h)) * 8 : (covered / (w * h)) * 250;
+      }
+      if (found && cost >= found.cost) return;
+      cost += hidden(at);
+      if (!found || cost < found.cost) found = { at, box, cost, apart, compact };
+    };
+    tag.spot.places.forEach(({ box: raw }, index) => {
+      const box = rect(raw);
+      const [right, bottom] = [box.x + box.w, box.y + box.h];
+      for (const gap of [5, 28, 52, 80, 116, 160]) {
+        const [above, below] = [box.y - h - gap, bottom + gap];
+        const spread = [box.x, right - w, box.x + (box.w - w) / 2, box.x - w - 6, right + 6, box.x - 2 * w - 12, right + w + 12];
+        spread.forEach((x, order) => { offer(x, above, box, index * 6 + order); offer(x, below, box, index * 6 + order + 4); });
+        for (const y of [box.y, (box.y + bottom - h) / 2, bottom - h]) {
+          offer(right + gap, y, box, index * 6 + 8);
+          offer(box.x - w - gap, y, box, index * 6 + 8);
+        }
+      }
+      if (holds(box)) [[box.x + 4, box.y + 4], [right - w - 4, box.y + 4], [box.x + 4, bottom - h - 4], [right - w - 4, bottom - h - 4]]
+        .forEach(([x, y]) => offer(x, y, box, index * 6 + 6));
+    });
+    return found;
+  };
+  tagTop = new Map();
+  const smallest = (tag) => Math.min(...tag.spot.places.map(({ box }) => area(box)));
+  for (const tag of [...tags].sort((a, b) => smallest(a) - smallest(b) || a.spot.number - b.spot.number)) {
+    let choice = width < 560 ? null : best(tag, false);
+    if (!choice || choice.apart > 30 || choice.cost >= 400) {
+      const short = best(tag, true);
+      if (!choice || short.cost < choice.cost) choice = short;
+    }
+    size(tag, choice.compact);
+    const { at, box } = choice;
+    tag.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    taken.push(at);
+    tagTop.set(tag.spot, at.y);
+    if (choice.apart > 8) {
+      const [cx, cy] = [at.x + at.w / 2, at.y + at.h / 2];
+      const line = svg("line", { class: `leader ${tag.spot.level}`, x1: cx, y1: cy, x2: Math.min(Math.max(cx, box.x), box.x + box.w), y2: Math.min(Math.max(cy, box.y), box.y + box.h) });
+      line.dataset.number = tag.spot.number;
+      lines.push(line);
+    }
+  }
+  stage.querySelector(".leaders").replaceChildren(...lines);
+}
+
+function bare(on) {
+  if (on) activate(null);
+  document.body.classList.toggle("bare", on);
+  $("#bare").setAttribute("aria-pressed", on);
+}
+
+function draw() {
+  shown = report.spots.filter(visible).sort((a, b) => a.number - b.number);
+  document.documentElement.style.setProperty("--bar", `${$("header").offsetHeight}px`);
+  drawHeader();
+  drawProblems();
+  drawSheet();
+  tagTop = new Map();
+  placeTags();
+  drawMap();
+  activate(null);
+  arrange(null);
+  const stage = $(".stage");
+  /* Where a tag may go depends on the pixels, which decode after the first layout. */
+  if (stage) Promise.allSettled([...stage.querySelectorAll("img")].map((image) => image.decode())).then(() => {
+    if (!stage.isConnected) return;
+    placeTags();
+    activate(state.active, { pinned: state.pinned, from: "key" });
+    arrange(state.active);
+  });
+}
+
+function show(screen) {
+  if (screen === state.screen) return;
+  state.screen = screen;
+  draw();
+  scrollTo({ top: 0, behavior: "auto" });
+}
+
+function filter(rule) {
+  state.rule = rule;
+  const left = report.spots.filter(visible);
+  if (left.length && !left.some((spot) => spot.screen === state.screen)) state.screen = left[0].screen;
+  draw();
+}
+
+function notices() {
+  const lines = [];
+  for (const page of report.views) {
+    const who = report.views.length > 1 ? `${report.screens[page.screen]}: ` : "";
+    for (const tile of page.tiles.filter((item) => !item.checked))
+      lines.push(`${who}${count(tile.top)}px부터 ${count(tile.top + tile.height)}px까지 검사하지 못했습니다.`);
+    if (page.left_out > 0) lines.push(`${who}아래 ${count(page.left_out)}px는 검사하지 않았습니다.`);
+  }
+  if (!report.page_checked) lines.push("페이지 전체 검사를 하지 못했습니다.");
+  $(".notices").replaceChildren(...lines.map((line) => make("p", {}, line)));
+}
+
+document.title = `${report.title} AI 슬롭`;
+$("h1").textContent = report.title;
+$("h1").title = report.address;
+const total = report.spots.filter(isSlop).length;
+const complete = report.page_checked && report.views.every((page) => !page.left_out && page.tiles.every((tile) => tile.checked));
+const nothing = complete ? "AI 슬롭 없음" : "검사한 부분에 AI 슬롭 없음";
+/* Without slop the sheet says so in large type, once. */
+$(".total").textContent = total ? `AI 슬롭 ${total}곳` : "";
+$(".step").hidden = $("#bare").hidden = !report.spots.length;
+notices();
+$("#previous").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+$(".only").onclick = () => filter(null);
+$("#bare").onclick = () => bare(!document.body.classList.contains("bare"));
+$(".map").onpointerdown = (event) => { event.currentTarget.setPointerCapture(event.pointerId); jump(event); };
+$(".map").onpointermove = (event) => event.buttons && jump(event);
+addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === "ArrowRight") step(1);
+  else if (event.key === "ArrowLeft") step(-1);
+  else if (event.key === "Escape") activate(null);
+  else return;
+  event.preventDefault();
+});
+draw();
+let resizing = 0;
+let drawnWidth = innerWidth;
+addEventListener("resize", () => {
+  /* A phone browser resizes on every scroll as its bars come and go. */
+  if (innerWidth === drawnWidth) return drawMap();
+  drawnWidth = innerWidth;
+  cancelAnimationFrame(resizing);
+  resizing = requestAnimationFrame(() => {
+    const { active, pinned } = state;
+    draw();
+    if (active) activate(active, { pinned, from: "key" });
+  });
+});
+addEventListener("scroll", () => requestAnimationFrame(moveWindow), { passive: true });
+</script>
+</body>
+</html>

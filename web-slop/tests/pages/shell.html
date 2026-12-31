@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shell</title>
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; font-family: Arial, sans-serif; }
+  main { height: 100%; overflow-y: auto; }
+  .row { height: 100px; margin: 10px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+  for (let i = 1; i <= 30; i++)
+    document.querySelector("main").insertAdjacentHTML("beforeend", `<div class="row">Row ${i}</div>`);
+</script>
+</body>
+</html>

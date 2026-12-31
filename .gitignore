@@ -26,6 +26,7 @@ build/
 * 디자인 슬롭/
 * 텍스트 슬롭/
 * 텍스트 슬롭 [0-9]*/
+* 화면 슬롭/
 보고서.json
 report.json
 
@@ -53,3 +54,6 @@ report.json
 !/slide-slop/README.md
 !/text-slop/README.md
 !/slide-slop/src/slide_slop/viewer.html
+!/web-slop/README.md
+!/web-slop/src/web_slop/viewer.html
+!/web-slop/tests/pages/*.html
