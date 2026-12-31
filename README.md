@@ -18,23 +18,23 @@ curl -LsSf https://raw.githubusercontent.com/DongHyeon0729/ai-slop-detector/main
 
 명령을 입력하고 **한 칸 띄운 뒤, 파일을 터미널 창으로 끌어다 놓고** Enter를 누르세요.
 
-| 명령 | 검사 대상 | AI 로그인 | AI에 보내는 내용 |
-| --- | --- | --- | --- |
-| `text-slop --quick` | 글에 남은 기호와 AI 대화 흔적 | 필요 없음 | **없음** |
-| `text-slop` | 글 전체 | 필요 | 문서의 글, 발표자 노트 |
-| `slide-slop` | 발표 자료의 디자인(PDF 권장) | 필요 | 슬라이드 이미지(숨긴 슬라이드 포함) |
+| 명령 | 검사 대상 | AI에 보내는 내용 |
+| --- | --- | --- |
+| `text-slop --quick` | 글에 남은 기호와 AI 대화 흔적 | **없음** |
+| `text-slop` | 글 전체 | 문서의 글, 발표자 노트 |
+| `slide-slop` | 발표 자료의 디자인(PDF 권장) | 슬라이드 이미지(숨긴 슬라이드 포함) |
 
 > [!WARNING]
 > 외부로 보낼 수 없는 자료는 `text-slop --quick`으로만 검사하세요.
 
-AI 로그인은 [Claude Code](https://code.claude.com/docs/ko/quickstart)나 [Codex](https://developers.openai.com/codex/cli/) 중 하나면 됩니다. 검사할 때마다 그 계정의 사용량이 차감됩니다.
+`text-slop`과 `slide-slop`은 [Claude Code](https://code.claude.com/docs/ko/quickstart) 로그인이 필요합니다. [Codex](https://developers.openai.com/codex/cli/)를 쓴다면 명령 뒤에 `--provider codex`를 붙이세요. 검사할 때마다 그 계정의 사용량이 차감됩니다.
 
 ## 결과
 
 원본은 그대로 두고, 원본 옆에 결과 폴더를 만듭니다.
 
 - **디자인:** `slide-slop-show`를 실행하면 맨 위 그림과 같은 화면이 열립니다.
-- **글:** 결과 폴더의 `report.md`를 여세요. 아래와 같은 내용이 들어 있습니다.
+- **글:** 결과 폴더의 `report.md`를 여세요. 아래는 마크다운 앱에서 본 모습입니다.
 
 ![상투적이거나 구체적이지 않은 문장을 인용하고 이유를 적은 보고서](docs/text.png)
 
@@ -60,11 +60,21 @@ text-slop --provider codex --effort high "보고서 초안.docx"
 </details>
 
 <details>
+<summary>개인정보</summary>
+
+- 위 표에 적은 내용만 선택한 AI 서비스에 보냅니다. 오류가 나도 다른 서비스로 보내지 않습니다.
+- Claude Code나 Codex 대화 안에서 실행하면 모델 설정을 찾으려고 이 Mac의 대화 기록을 읽습니다. 대화 내용은 보내지 않습니다.
+- 결과 폴더에는 슬라이드 이미지나 원문이 들어 있으니 공유할 때 주의하세요.
+
+</details>
+
+<details>
 <summary>문제 해결</summary>
 
 | 증상 | 해결 방법 |
 | --- | --- |
 | 명령을 찾을 수 없다고 나옵니다. | 터미널 창을 새로 엽니다. 그래도 같으면 설치 명령을 다시 실행합니다. |
+| Claude Code를 찾을 수 없다고 나옵니다. | Claude Code를 설치하거나, Codex를 쓴다면 `--provider codex`를 붙입니다. |
 | 로그인이 필요하다고 나옵니다. | `claude auth login` 또는 `codex login`을 실행합니다. |
 | 두 세션이 모두 감지됐다고 나옵니다. | 명령에 `--provider claude` 또는 `--provider codex`를 붙입니다. |
 
@@ -76,6 +86,8 @@ text-slop --provider codex --effort high "보고서 초안.docx"
 ```sh
 uv tool uninstall slide-slop text-slop
 ```
+
+함께 설치된 uv는 남습니다. 필요 없으면 [uv 삭제 방법](https://docs.astral.sh/uv/getting-started/installation/#uninstallation)을 따르세요.
 
 </details>
 

@@ -2,6 +2,7 @@
 name = "text-slop"
 version = "0.1.0"
 description = "Finds AI slop in the text of any document and reports where it is."
+license = "AGPL-3.0-only"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "kiwipiepy>=0.21",
