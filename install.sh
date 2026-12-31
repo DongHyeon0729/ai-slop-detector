@@ -25,6 +25,7 @@ main() {
 
     install_tool slide-slop "$tmp/src/slide-slop"
     install_tool text-slop "$tmp/src/text-slop[ocr]"
+    install_tool web-slop "$tmp/src/web-slop"
 
     # Fails when the profile is already set up but this window has not reloaded it.
     uv tool update-shell >/dev/null 2>&1 || true
