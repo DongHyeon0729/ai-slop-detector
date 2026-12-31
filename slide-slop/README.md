@@ -1,8 +1,11 @@
 # 발표 자료 디자인 검사
 
-슬라이드에서 반복되는 배치나 불필요한 장식을 찾아 해당 위치에 표시합니다. 문장을 검사하려면 [텍스트 검사](../text-slop/README.md)를 사용하세요.
+슬라이드에서 반복되는 배치나 불필요한 장식을 찾아 해당 위치에 표시합니다. 문장은 [글 검사](../text-slop/README.md)로 찾습니다.
 
-[설치 안내](../README.md#1-mac에-설치하기)에 따라 `slide-slop`을 설치하세요. **선택한 AI 서비스에 숨긴 슬라이드까지 이미지로 변환해 보냅니다.** 외부로 보낼 수 없는 자료는 검사하지 마세요.
+[설치 방법](../README.md#설치)
+
+> [!WARNING]
+> 숨긴 슬라이드까지 이미지로 바꿔 AI 서비스에 보냅니다. 외부로 보낼 수 없는 자료는 검사하지 마세요.
 
 ## 검사하고 결과 열기
 
@@ -41,11 +44,15 @@ PowerPoint에서 저장한 **PDF**를 권장합니다. PPTX, PPT, ODP는 [LibreO
 
 AI가 만든 자료인지 판정하는 도구가 아닙니다. 사람이 만든 자료에도 AI처럼 보이는 곳이 있을 수 있습니다.
 
-## 모델과 추론 강도
+<details>
+<summary>모델과 추론 강도</summary>
 
-Claude Code와 Codex에서는 현재 세션의 설정을 따릅니다. 일반 터미널에서는 Claude 기본값을 사용합니다. [이번 검사에서만 설정을 변경](../README.md#모델과-추론-강도-바꾸기)할 수도 있습니다. 이미지를 읽을 수 있는 모델을 선택하세요.
+Claude Code와 Codex에서는 현재 세션의 설정을 따릅니다. 일반 터미널에서는 Claude 기본값을 사용합니다. `--provider`, `--model`, `--effort`로 이번 검사에서만 변경할 수도 있습니다. 이미지를 읽을 수 있는 모델을 선택하세요.
 
-## 정확도
+</details>
+
+<details>
+<summary>정확도</summary>
 
 아래는 2026년 12월 30일에 Claude Sonnet 5.6으로 측정한 결과입니다. 모델과 추론 강도에 따라 결과, 시간, 사용량이 달라집니다. 당시에는 19장 검사에 약 15초가 걸렸고, API 요금 기준으로 약 0.4달러에 해당하는 사용량이 들었습니다.
 
@@ -65,7 +72,10 @@ Claude Code와 Codex에서는 현재 세션의 설정을 따릅니다. 일반 �
 - 표시한 상자 30개 중 29개가 실제 도형과 90% 이상 겹쳤습니다.
 - 보고서대로 고친 사본에서는 21곳이 1곳으로 줄었습니다.
 
-## 판단 기준의 근거
+</details>
+
+<details>
+<summary>판단 기준의 근거</summary>
 
 | 연구 | 반영한 내용 |
 | --- | --- |
@@ -79,7 +89,10 @@ Claude Code와 Codex에서는 현재 세션의 설정을 따릅니다. 일반 �
 
 시험 자료는 [Slides-Align](https://huggingface.co/datasets/Yqy6/Slides-Align)(AI가 만든 자료), [Zenodo10K](https://huggingface.co/datasets/Forceless/Zenodo10K)(2018년부터 2022년까지 사람이 만든 자료), [컨설팅 회사의 공개 자료](https://www.theanalystacademy.com/consulting-presentations/)입니다.
 
-## 화면 디자인의 근거
+</details>
+
+<details>
+<summary>화면 디자인의 근거</summary>
 
 | 참고한 화면 | 반영한 내용 |
 | --- | --- |
@@ -89,7 +102,10 @@ Claude Code와 Codex에서는 현재 세션의 설정을 따릅니다. 일반 �
 | [Chromatic](https://www.chromatic.com/docs/review/) | 한 곳씩 넘기며 확인 |
 | [Radix Colors](https://www.radix-ui.com/colors) | 회색 바탕, 빨간색과 갈색 표시. 읽기 쉽게 더 어둡게 조정 |
 
-## 개발
+</details>
+
+<details>
+<summary>개발</summary>
 
 ```
 uv sync
@@ -105,3 +121,5 @@ uv run pytest
 | Haiku 5.5 | 0.05달러 | 8장 |
 | Sonnet 5.6 | 0.4달러 | 1장 |
 | Opus 5.6 | 1달러 | 1장 |
+
+</details>
