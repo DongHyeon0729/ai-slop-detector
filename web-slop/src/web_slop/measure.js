@@ -2,13 +2,13 @@
 (() => {
   if (window.__webslop) return;
 
-  const PRESS = new Set(["click", "mousedown", "pointerdown", "touchstart", "submit"]);
+  const PRESSES = ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "submit"];
   const PER_THOUSAND = 120;
   const listening = new WeakSet();
   const broken = new WeakSet();
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, handler, options) {
-    if (handler && PRESS.has(type)) listening.add(this ?? window);
+    if (handler && PRESSES.includes(type)) listening.add(this ?? window);
     return add.call(this, type, handler, options);
   };
   add.call(window, "error", (event) => event.target instanceof HTMLImageElement && broken.add(event.target), true);
@@ -307,6 +307,18 @@
     return notes.join(", ");
   };
 
+  // ---- fields ----
+
+  const SHOW_VALUE = new Set([
+    "text", "search", "email", "url", "tel", "number", "date", "time", "datetime-local", "month", "week",
+    "button", "submit", "reset", "textarea", "select-one", "select-multiple",
+  ]);
+  // The lines go to the AI service, so a value is on them only when the screen shows it as plain text.
+  const shownValue = (el) => {
+    if (!SHOW_VALUE.has(el.type) || getComputedStyle(el).webkitTextSecurity !== "none") return "";
+    return el.localName === "select" ? [...el.selectedOptions].map((o) => o.label).join(" ") : el.value;
+  };
+
   // ---- measure one view ----
 
   const HEADING = /^h[1-6]$/;
@@ -317,8 +329,10 @@
 
   const reactListens = (node) => Object.keys(node).some((k) => k.startsWith("_reactListening"));
   const listens = (node) => listening.has(node) && !reactListens(node);
-  const HANDLERS = ["onclick", "onmousedown", "onpointerdown", "ontouchstart", "onsubmit"];
-  const REACT = ["onClick", "onMouseDown", "onPointerDown", "onTouchStart", "onMouseUp", "onPointerUp", "onSubmit"];
+  const HANDLERS = PRESSES.map((type) => `on${type}`);
+  const handled = (props) =>
+    Object.keys(props ?? {}).some((k) => HANDLERS.includes(k.toLowerCase()) && typeof props[k] === "function");
+  const VUE = new RegExp(PRESSES.join("|"), "i"); // also "onClickOnce"
   const WIRED = [
     "popovertarget", "commandfor", "command", "aria-controls", "aria-haspopup", "aria-expanded", "data-toggle",
     "data-bs-toggle", "data-dismiss", "data-bs-dismiss", "data-target", "data-bs-target", "data-action", "data-open",
@@ -329,11 +343,9 @@
     for (let at = el; at && at !== document.body && at !== document.documentElement; at = parentOf(at)) {
       if (listens(at) || HANDLERS.some((h) => at.hasAttribute(h) || typeof at[h] === "function")) return true;
       for (const key of Object.keys(at)) {
-        if (/^__react(Props|EventHandlers)\$/.test(key) && REACT.some((h) => typeof at[key]?.[h] === "function"))
-          return true;
-        if (key === "_vei" && Object.keys(at[key] ?? {}).some((k) => /click|down|touchstart|submit/i.test(k)))
-          return true;
-        if (/^__(on)?(click|mousedown|pointerdown|touchstart)$/.test(key)) return true;
+        if (/^__react(Props|EventHandlers)\$/.test(key) && handled(at[key])) return true;
+        if (key === "_vei" && Object.keys(at[key] ?? {}).some((k) => VUE.test(k))) return true;
+        if (key.startsWith("__") && PRESSES.includes(key.replace(/^__(on)?/, ""))) return true;
       }
     }
     return false;
@@ -345,7 +357,9 @@
 
   const leadsNowhere = (el) => {
     if (el.localName !== "a") return el.matches("button, input[type=button]") && !el.form && !el.closest("form");
-    const href = el.getAttribute("href")?.trim();
+    // Without an address a link is a mark in the text or the current page, unless the pointer promises a press.
+    if (!el.hasAttribute("href")) return getComputedStyle(el).cursor === "pointer";
+    const href = el.getAttribute("href").trim();
     if (!href || href === "#" || /^javascript:\s*(void\s*\(?\s*0\s*\)?)?\s*;?$/i.test(href)) return true;
     if (!/^#(?![/!])./.test(href) || href === "#top") return false;
     let name = href.slice(1);
@@ -372,6 +386,7 @@
   const isDrawn = (item) => Boolean(item.ground || item.borders || item.gradient || item.shadow);
 
   let hoverGroups = [];
+  let lost = [];
 
   const measure = ({ start, limit, phone }) => {
     scrollTo({ left: 0, top: 0, behavior: "instant" });
@@ -517,11 +532,12 @@
       if (!kinds.size && !endless.has(el)) return { ...info, kinds, text: "", looks: [], idle: true };
 
       const whole = kinds.has("control") || kinds.has("text");
-      const quoted = whole ? clean(el.innerText || el.textContent) : "";
+      const field = el.matches("input, textarea, select");
+      const quoted = clean(field ? "" : whole ? (el.innerText ?? el.textContent) : "");
       const item = {
         ...info,
         kinds,
-        text: quoted || clean(el.getAttribute("alt") || el.getAttribute("aria-label") || el.value || el.placeholder),
+        text: quoted || clean(el.getAttribute("alt") || el.getAttribute("aria-label") || (field && shownValue(el)) || el.placeholder),
         accent: accent && up.closest("h1, h2, h3, h4, h5, h6, p, div") ? up.closest("h1, h2, h3, h4, h5, h6")?.localName ?? "text" : "",
         heading,
         looks: [],
@@ -713,6 +729,7 @@
         }
       }
     }
+    for (const item of items) if (item.invisible) item.text = "";
 
     if (phone) {
       const sideways =
@@ -853,6 +870,11 @@
     const faults = Object.fromEntries(
       Object.entries(faulty).map(([rule, found]) => [rule, [...new Set(found.map((i) => resolve(i).id).filter(Boolean))]]));
 
+    lost = faulty["missing-content"]
+      .filter((i) => i.invisible)
+      .slice(0, 60)
+      .map((i) => ({ el: i.el, selector: selectorOf(resolve(i).el) }));
+
     // ---- facts ----
 
     const top = (map, most) => {
@@ -963,6 +985,21 @@
     return found.join(", ");
   };
 
+  // ---- text that waits for the mouse ----
+
+  const reach = (n) => {
+    const el = lost[n]?.el;
+    if (!el) return null;
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const reached = async (n) => {
+    await painted(50);
+    settle();
+    return unseen(lost[n].el) ? "" : lost[n].selector;
+  };
+
   const cut = (height) => {
     document.documentElement.style.setProperty("overflow", "hidden", "important");
     const limits = { height: `${height}px`, "max-height": `${height}px`, "min-height": "0", overflow: "clip" };
@@ -970,6 +1007,6 @@
   };
 
   Object.defineProperty(window, "__webslop", {
-    value: { settle, shell, watch, sample, painted, revisit, restore, measure, cut, aim, hovered },
+    value: { settle, shell, watch, sample, painted, revisit, restore, measure, cut, aim, hovered, reach, reached },
   });
 })();

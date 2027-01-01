@@ -5,13 +5,14 @@ from __future__ import annotations
 import base64
 import contextlib
 import ipaddress
+import itertools
 import json
 import math
 import re
 import signal
 import threading
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -153,6 +154,7 @@ def _explain(error: PlaywrightError) -> str:
         "ERR_CONNECTION_REFUSED": "연결이 거부되었습니다. 서버가 켜져 있는지 확인하세요.",
         "ERR_NAME_NOT_RESOLVED": "주소를 찾을 수 없습니다. 철자를 확인하세요.",
         "ERR_FILE_NOT_FOUND": "파일이 없습니다. 경로를 확인하세요.",
+        "ERR_SSL": "보안 연결을 할 수 없습니다. 개발 서버라면 주소를 http://로 시작하세요.",
         "ERR_CERT": "보안 인증서에 문제가 있어 열 수 없습니다.",
         "ERR_INTERNET_DISCONNECTED": "인터넷 연결을 확인하세요.",
         "Download is starting": "웹 페이지가 아니라 내려받는 파일입니다.",
@@ -196,6 +198,7 @@ def _capture(playwright: Playwright, urls: list[str], profile: Path | None, whol
             agent = page.evaluate("navigator.userAgent")
             url = _open(page, urls)
             wide, title, final = _view(page, Screen.WIDE, whole, start=1)
+            on_hover = _shown_on_hover(page)
 
         phone_options = {
             "viewport": {"width": PHONE_SIZE[0], "height": PHONE_SIZE[1]},
@@ -216,7 +219,7 @@ def _capture(playwright: Playwright, urls: list[str], profile: Path | None, whol
             overview = _sheet(page, wide, scale, OVERVIEW_COLUMN, math.inf)
             phone_sheet = _sheet(page, phone, 1, SHEET_COLUMN, SHEET_COLUMNS)
 
-    return Capture(final, title, wide, phone, overview, phone_sheet)
+    return Capture(final, title, _without(on_hover, wide), _without(on_hover, phone), overview, phone_sheet)
 
 
 def _phone_agent(desktop: str) -> str:
@@ -229,7 +232,11 @@ def _open(page: Page, urls: list[str]) -> str:
         try:
             response = page.goto(url, wait_until="commit", timeout=LOAD_SECONDS * 1000)
         except PlaywrightError as error:
-            if url != urls[-1] and "ERR_CONNECTION_REFUSED" in error.message:
+            plain = any(sign in error.message for sign in ("ERR_CONNECTION_REFUSED", "ERR_SSL_PROTOCOL_ERROR"))
+            if url != urls[-1] and plain:
+                # Chrome still has to show its own error page, which would break off the next address.
+                with contextlib.suppress(PlaywrightTimeout):
+                    page.wait_for_url("chrome-error://**", wait_until="commit", timeout=5000)
                 continue
             raise
         _wait_loaded(page)
@@ -258,13 +265,15 @@ def _refuse(page: Page, response: Response | None) -> None:
             challenge: Boolean(document.querySelector("#challenge-form, #challenge-running, .cf-challenge")),
             captcha: Boolean(document.querySelector(
                 'iframe[src*="captcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha')),
+            form: [...document.querySelectorAll("input")].some(
+                (input) => /^(text|email|tel|password)$/.test(input.type) && input.checkVisibility()),
         })"""
     )
     title = seen["title"].lower()
     if (
         title.startswith(("just a moment", "attention required"))
         or seen["challenge"]
-        or (seen["captcha"] and seen["text"] < 300)
+        or (seen["captcha"] and seen["text"] < 300 and not seen["form"])
     ):
         raise PageError("사람인지 확인하는 화면이 나와 검사할 수 없습니다.")
     if response is not None and response.status >= 400:
@@ -444,6 +453,25 @@ def _hover(page: Page) -> list[dict]:
             moved.append({"id": aimed["id"], "change": change})
     page.mouse.move(0, 0)
     return moved
+
+
+def _shown_on_hover(page: Page) -> set[str]:
+    """Selectors of text that looked lost and appears once the mouse is on it."""
+    shown = set()
+    for n in itertools.count():
+        page.mouse.move(0, 0)
+        at = page.evaluate("(n) => __webslop.reach(n)", n)
+        if at is None:
+            return shown
+        page.mouse.move(at["x"], at["y"])
+        shown.add(page.evaluate("(n) => __webslop.reached(n)", n))
+
+
+def _without(on_hover: set[str], view: PageView) -> PageView:
+    """A phone has no mouse, so the computer view decides for both."""
+    known = {element.id: element.selector for element in view.elements}
+    missing = tuple(i for i in view.faults["missing-content"] if known.get(i) not in on_hover)
+    return replace(view, faults={**view.faults, "missing-content": missing})
 
 
 def _shorten(facts: dict) -> dict:

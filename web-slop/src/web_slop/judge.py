@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from slop_ai import Client
 
@@ -156,16 +156,28 @@ Elements of the phone view:
 List the AI slop of the page as a whole."""
     images = (page.overview, page.phone_sheet)
     answer = client.ask(PAGE_SYSTEM, question, _schema(Seen.PAGE), images=images, timeout=TIMEOUT)
-    return _candidates(answer.data["spots"], {e.id: e for e in (*wide, *phone)}, None, {e.id for e in phone})
+    found = _candidates(answer.data["spots"], {e.id: e for e in (*wide, *phone)}, None)
+    return [_on_one_view(page, candidate) for candidate in found]
+
+
+def _on_one_view(page: Capture, found: Candidate) -> Candidate:
+    """The judge of the page sees both views and may name either one for something that both share."""
+    phone_only = found.rules[0] == "phone-break"
+    view = page.phone if phone_only else page.wide
+    own = {e.id for e in view.elements}
+    twins = {e.selector: e for e in reversed(view.elements)}
+    there = [e if e.id in own else twins.get(e.selector) for e in found.elements]
+    elements = tuple(dict.fromkeys(e for e in there if e))
+    if found.elements and not elements and not phone_only:
+        return replace(found, screen=Screen.PHONE)
+    return replace(found, screen=view.screen, elements=elements)
 
 
 def _motion_ids(facts: dict) -> list[int]:
     return [int(e["id"]) for found in facts.get("motion", {}).values() if isinstance(found, list) for e in found]
 
 
-def _candidates(
-    spots: list[dict], known: dict[int, Element], piece: Box | None, phone: set[int] = frozenset()
-) -> list[Candidate]:
+def _candidates(spots: list[dict], known: dict[int, Element], piece: Box | None) -> list[Candidate]:
     """Keep what points at something real. Only a judge of the whole page may point at nothing."""
     found = []
     for raw in spots:
@@ -174,10 +186,7 @@ def _candidates(
         if not raw["rules"] or (piece and not elements and not area):
             continue
         rules = tuple(dict.fromkeys(raw["rules"]))
-        # The judge of the page sees both views and may name either one for something that both share.
-        screen = Screen.PHONE if rules[0] == "phone-break" else Screen.WIDE
-        elements = tuple(e for e in elements if (e.id in phone) == (screen is Screen.PHONE))
-        found.append(Candidate(screen, rules, raw["what"], raw["why"], raw["strength"], elements, area))
+        found.append(Candidate(Screen.WIDE, rules, raw["what"], raw["why"], raw["strength"], elements, area))
     return found
 
 

@@ -28,12 +28,18 @@ def folder_for(address: str, place: Path) -> Path:
     """The report's own folder. The same address always gets the same one."""
     parts = urlsplit(resolve(address))
     path = unquote(parts.path).strip("/")
-    name = "/".join(path.split("/")[-2:]) if parts.scheme == "file" else f"{parts.netloc}/{path}".strip("/")
-    full = name + (f"?{parts.query}" if parts.query else "") + (f"#{parts.fragment}" if parts.fragment else "")
-    safe = re.sub(r"[^\w.-]+", "_", unicodedata.normalize("NFC", full)).strip("_.")
-    if len(safe) > LONGEST:
+    rest = (f"?{parts.query}" if parts.query else "") + (f"#{parts.fragment}" if parts.fragment else "")
+    full = unicodedata.normalize("NFC", f"{_site(address)}/{path}".strip("/") + rest)
+    name = "/".join(full.split("/")[-2:]) if parts.scheme == "file" else full
+    safe = re.sub(r"[^\w.-]+", "_", name).strip("_.")
+    # Different addresses can shorten to one name, and a Mac ignores the case of a folder name.
+    if len(safe) > LONGEST or not safe.replace("_", "/") == full == full.lower():
         safe = f"{safe[:LONGEST]}-{sha256(full.encode()).hexdigest()[:6]}"
     return place / f"{safe} 화면 슬롭"
+
+
+def _site(address: str) -> str:
+    return urlsplit(resolve(address)).netloc.rpartition("@")[2].lower()
 
 
 def find() -> None:
@@ -51,8 +57,14 @@ def find() -> None:
         client = Client.from_args(arguments)
         print(client.description(), file=sys.stderr, flush=True)
         profile = _profile(arguments.address, arguments.login)
+        if profile:
+            print("저장한 로그인을 사용합니다.", file=sys.stderr)
+        elif _sites():
+            print(f"저장한 로그인을 사용하지 않습니다. 로그인한 사이트: {', '.join(_sites())}", file=sys.stderr)
         print("화면을 여는 중입니다.", file=sys.stderr, flush=True)
         result = check.check(arguments.address, folder, _progress, client, profile, arguments.all)
+        if arguments.login:
+            _remember(_site(result.address))
     except (PageError, AIError) as error:
         sys.exit(f"\n검사하지 못했습니다. {error}")
     except KeyboardInterrupt:
@@ -61,8 +73,9 @@ def find() -> None:
     (folder / MARKDOWN).write_text(text)
     result.save(folder / DATA)
     (folder / SCREEN).unlink(missing_ok=True)
-    STATE.mkdir(parents=True, exist_ok=True)
-    (STATE / "last").write_text(str(folder))
+    (STATE / "reports").mkdir(parents=True, exist_ok=True)
+    for latest in (STATE / "last", STATE / "reports" / folder.name):
+        latest.write_text(str(folder))
     print(text)
     print(f"보고서: {folder / MARKDOWN}\n화면으로 보기: web-slop-show", file=sys.stderr)
 
@@ -75,9 +88,7 @@ def _profile(address: str, login: bool) -> Path | None:
     """The browser folder that holds the logins, only for sites where the user logged in through this tool.
 
     One folder can serve one check at a time, so every other site keeps out of it."""
-    site = urlsplit(resolve(address)).netloc
-    folder, sites = STATE / "chrome", STATE / "sites"
-    known = sites.read_text().split() if sites.is_file() else []
+    site, folder = _site(address), STATE / "chrome"
     if login:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         print("열린 Chrome에서 로그인한 뒤 Command+Q로 종료하세요. 종료하면 검사를 시작합니다.", file=sys.stderr)
@@ -88,10 +99,19 @@ def _profile(address: str, login: bool) -> Path | None:
         )
         if done.returncode:
             raise PageError("Google Chrome을 열 수 없습니다. 설치 여부를 확인하세요.")
-        if site not in known:
-            sites.write_text("\n".join([*known, site]) + "\n")
+        _remember(site)
         return folder
-    return folder if site in known and folder.is_dir() else None
+    return folder if site in _sites() and folder.is_dir() else None
+
+
+def _sites() -> list[str]:
+    sites = STATE / "sites"
+    return sites.read_text().split() if sites.is_file() else []
+
+
+def _remember(site: str) -> None:
+    if site not in _sites():
+        (STATE / "sites").write_text("\n".join([*_sites(), site]) + "\n")
 
 
 def show() -> None:
@@ -123,6 +143,9 @@ def _report_folder(given: str | None) -> Path | None:
     if path.is_file() and unicodedata.normalize("NFC", path.name) in (MARKDOWN, DATA, SCREEN):
         return path.parent
     try:
-        return folder_for(given, REPORTS)
+        usual = folder_for(given, REPORTS)
     except PageError:
         return None
+    latest = STATE / "reports" / usual.name
+    folder = Path(latest.read_text()) if latest.is_file() else usual
+    return folder if (folder / DATA).is_file() else usual
