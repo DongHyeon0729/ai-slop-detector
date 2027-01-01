@@ -18,10 +18,17 @@
 <div id="wrapper"><button type="button">Parent listener</button></div>
 <div id="root"><a href="#" id="react">React handler</a></div>
 <div><a href="#" onclick="return false">Inline handler</a></div>
+<div><a style="cursor: pointer">Dead pointer</a></div>
+<h2><a name="intro">Named anchor</a></h2>
+<div><a id="usage">Anchor with an id</a></div>
+<nav><a href="/other">Other page</a> <a>Current page</a></nav>
+<div><a href="#" id="released">Release listener</a></div>
+<div><a href="#" ontouchend="return false">Touch handler</a></div>
 <div><button type="button" disabled>Disabled</button></div>
 <div><button type="button" popovertarget="pop">Opens popover</button><span id="pop" popover>Hi</span></div>
 <script>
   document.getElementById("plain").addEventListener("click", () => {});
+  document.getElementById("released").addEventListener("pointerup", () => {});
   document.getElementById("wrapper").addEventListener("click", () => {});
   // What React 17+ leaves behind: listeners on its root and props on each element.
   const root = document.getElementById("root");

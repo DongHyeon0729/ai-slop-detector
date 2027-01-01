@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fields</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 40px; }
+  .pin { -webkit-text-security: disc; }
+  .lost { opacity: 0; }
+</style>
+</head>
+<body>
+<p><input type="email" value="kim@example.com"></p>
+<p><textarea id="note">secret draft</textarea></p>
+<p><select><option>secret choice</option><option selected>Chosen option</option></select></p>
+<p><input type="text" placeholder="Empty field"></p>
+<p><input type="password" value="secret-password"></p>
+<p><input type="text" class="pin" value="secret-pin"></p>
+<p><input type="checkbox" value="secret-checkbox"> <input type="radio" value="secret-radio"></p>
+<p><input type="range" value="42"> <input type="color" value="#5ec2e7"></p>
+<p><button type="submit" value="secret-button"><svg width="20" height="20"><title>Icon title</title></svg></button></p>
+<p><button type="submit"><span hidden>secret label</span><svg width="20" height="20"></svg></button></p>
+<p class="lost">secret paragraph</p>
+<script>document.getElementById("note").value = "Typed note";</script>
+</body>
+</html>

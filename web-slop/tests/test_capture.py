@@ -1,5 +1,6 @@
 import functools
 import json
+import re
 import socket
 import threading
 import time
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright
 
+from web_slop import capture as capture_module
 from web_slop.capture import PageError, capture, resolve
 
 PAGES = Path(__file__).parent / "pages"
@@ -87,6 +89,15 @@ def test_selectors_match_exactly_one_element():
     assert any(e.selector == "#first" for e in result.wide.elements)
 
 
+def test_only_what_a_field_shows_is_on_the_lines():
+    result = captured("fields.html")
+    for view in (result.wide, result.phone):
+        for shown in ("kim@example.com", "Typed note", "Chosen option", "Empty field"):
+            line_with(view, f'"{shown}"')
+        sent = "\n".join(e.line for e in view.elements) + json.dumps(view.facts)
+        assert not re.search(r'secret|"42"|"#5ec2e7"', sent), sent
+
+
 def test_ids_are_unique_across_views_and_boxes_stay_inside():
     result = captured("landing.html")
     ids = [e.id for view in (result.wide, result.phone) for e in view.elements]
@@ -110,7 +121,7 @@ def test_slices_cover_the_view_without_gaps():
 
 def test_only_controls_that_nothing_listens_to_are_dead():
     dead = faults(captured("controls.html").wide, "dead-control")
-    assert sorted(line.split('"')[-2] for line in dead) == ["Dead button", "Dead fragment", "Dead hash"]
+    assert sorted(line.split('"')[-2] for line in dead) == ["Dead button", "Dead fragment", "Dead hash", "Dead pointer"]
     assert all("leads nowhere" in line for line in dead)
 
 
@@ -119,12 +130,12 @@ def test_a_delegated_listener_leaves_links_out():
 
 
 def test_reveals_are_counted_and_only_lost_content_is_missing():
-    wide = captured("reveal.html").wide
+    result = captured("reveal.html")
+    wide = result.wide
     line_with(wide, '"Shows while on screen')
-    missing = faults(wide, "missing-content")
-    assert len(missing) == 2, missing
-    assert any("never appears" in line for line in missing)
-    assert any("failed to load" in line for line in missing)
+    for view in (wide, result.phone):
+        missing = [e.selector for e in view.elements if e.id in view.faults["missing-content"]]
+        assert missing == ["#never", "#gone"]
     assert wide.facts["motion"]["hidden_before_scroll"].startswith("2 of ")
 
 
@@ -197,6 +208,29 @@ def test_challenge_and_empty_pages_are_refused(tmp_path, html, reason):
     (tmp_path / "page.html").write_text(html)
     with pytest.raises(PageError, match=reason):
         capture(str(tmp_path / "page.html"))
+
+
+def test_a_sign_in_form_with_a_captcha_is_a_page(tmp_path):
+    captcha = "<div class='g-recaptcha' style='width:300px;height:74px'></div>"
+    (tmp_path / "sign-in.html").write_text(
+        f"<!doctype html><h1>Sign in</h1><form><input type='email'><input type='password'>{captcha}</form>"
+    )
+    line_with(capture(str(tmp_path / "sign-in.html")).wide, "password input")
+    (tmp_path / "check.html").write_text(
+        f"<!doctype html><p>One more step</p><form><input type='hidden'>{captcha}</form>"
+    )
+    with pytest.raises(PageError, match="사람인지"):
+        capture(str(tmp_path / "check.html"))
+
+
+def test_a_plain_server_behind_a_host_name_opens(server, monkeypatch):
+    folder, host = server
+    (folder / "index.html").write_text("<!doctype html><title>Plain</title><h1>Hello</h1>")
+    with pytest.raises(PageError, match="http://"):
+        capture(f"https://{host}")
+    # Stands for a host name, which gets https when nothing else was typed.
+    monkeypatch.setattr(capture_module, "resolve", lambda address: f"https://{address}")
+    assert capture(host).address == f"http://{host}/"
 
 
 def test_closed_port_is_refused():

@@ -10,7 +10,7 @@ import pytest
 from tests.conftest import SPOT, WHOLE, install_command
 from web_slop import check, cli
 from web_slop.capture import Capture
-from web_slop.model import Level, Report, Screen
+from web_slop.model import Box, Level, Report, Screen
 
 FOLDER = "example.com 화면 슬롭"
 
@@ -49,7 +49,7 @@ def test_spots_are_numbered_from_the_whole_page_down(
     fake_claude: Callable[..., None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     phone = {**WHOLE, "what": "눌린 글", "rules": ["phone-break"], "elements": [1, 4], "strength": 4}
-    fake_claude([SPOT], [phone, {**WHOLE, "elements": [4]}])
+    fake_claude([SPOT], [phone, WHOLE])
     run(monkeypatch, cli.find, "example.com")
     spots = load(tmp_path).spots
     assert [(s.number, s.rules[0], s.screen, len(s.places)) for s in spots] == [
@@ -60,6 +60,27 @@ def test_spots_are_numbered_from_the_whole_page_down(
     ]
     assert spots[1].places[0].selector == "#e2"
     assert [s.level for s in spots] == [Level.CLEAR, Level.CLEAR, Level.WEAK, Level.WEAK]
+
+
+def test_a_spot_of_the_page_lands_on_the_view_it_concerns(
+    fake_claude: Callable[..., None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, page: Capture
+) -> None:
+    card = page.wide.elements[1]
+    same_card = replace(page.phone.elements[0], id=5, selector=card.selector, box=Box(10, 500, 380, 800))
+    phone = replace(page.phone, elements=(*page.phone.elements, same_card))
+    monkeypatch.setattr(check, "capture", lambda *_: replace(page, phone=phone))
+    fake_claude(
+        whole=[
+            {**WHOLE, "what": "색", "elements": [5, 2]},
+            {**WHOLE, "what": "눌린 카드", "rules": ["phone-break"], "elements": [2]},
+            {**WHOLE, "what": "휴대폰 메뉴", "rules": ["stock-type"], "elements": [4]},
+        ]
+    )
+    run(monkeypatch, cli.find, "example.com")
+    spots = {s.what: (s.screen, [p.box for p in s.places]) for s in load(tmp_path).spots}
+    assert spots["색"] == (Screen.WIDE, [card.box])
+    assert spots["눌린 카드"] == (Screen.PHONE, [same_card.box])
+    assert spots["휴대폰 메뉴"] == (Screen.PHONE, [page.phone.elements[0].box])
 
 
 def test_a_measured_fault_is_one_spot_for_each_view(
@@ -154,13 +175,21 @@ def test_addresses_get_readable_folders_that_do_not_collide(tmp_path: Path) -> N
     def name(address: str) -> str:
         return cli.folder_for(address, tmp_path).name
 
-    assert name("https://example.com/") == name("example.com") == FOLDER
-    assert name("localhost:3000/orders?page=2") == "localhost_3000_orders_page_2 화면 슬롭"
+    assert name("https://example.com/") == name("example.com") == name("EXAMPLE.com") == FOLDER
+    assert name("localhost:3000/orders?page=2").startswith("localhost_3000_orders_page_2-")
+    assert name("https://kim:secret@example.com") == FOLDER
     assert (
         name("https://example.com/서울")
         == name("https://example.com/%EC%84%9C%EC%9A%B8")
         == "example.com_서울 화면 슬롭"
     )
+    alike = ["a/b", "a_b", "a?b", "a#b", "a/b?", "A/b", "a/b/c", "a/b_c"]
+    assert len({name(f"example.com/{path}").lower() for path in alike}) == len(alike) - 1, "an empty query is no query"
+    for project in ("one", "two"):
+        (tmp_path / project / "dist").mkdir(parents=True)
+        (tmp_path / project / "dist/index.html").touch()
+    first, second = (name(str(tmp_path / project / "dist/index.html")) for project in ("one", "two"))
+    assert first != second and first.startswith("dist_index.html-")
     long = "https://example.com/" + "a" * 300
     assert name(long) != name(long + "b")
     assert len(name(long).encode()) < 200
@@ -174,4 +203,45 @@ def test_only_sites_with_a_login_use_the_kept_browser_folder(ai_bin: Path, monke
     kept = cli._profile("https://app.example.com/a", login=True)
     assert kept
     assert cli._profile("app.example.com/b", login=False) == kept
+    assert cli._profile("APP.example.com/b", login=False) == kept
     assert cli._profile("example.com", login=False) is None
+
+
+def test_a_login_also_covers_the_site_it_leads_to(
+    fake_claude: Callable[..., None],
+    ai_bin: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    page: Capture,
+) -> None:
+    install_command(ai_bin / "open", "")
+    fake_claude()
+    run(monkeypatch, cli.find, "example.com")
+    assert "저장한 로그인" not in capsys.readouterr().err
+    monkeypatch.setattr(check, "capture", lambda *_: replace(page, address="https://www.example.com/home"))
+    run(monkeypatch, cli.find, "--login", "example.com")
+    capsys.readouterr()
+    run(monkeypatch, cli.find, "www.example.com/orders")
+    assert "저장한 로그인을 사용합니다" in capsys.readouterr().err
+    run(monkeypatch, cli.find, "other.com")
+    assert "저장한 로그인을 사용하지 않습니다" in capsys.readouterr().err
+
+
+def test_show_opens_the_latest_report_of_an_address(
+    fake_claude: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    def shown() -> str:
+        capsys.readouterr()
+        run(monkeypatch, cli.show, "--no-open", "example.com")
+        return capsys.readouterr().out.strip()
+
+    fake_claude()
+    run(monkeypatch, cli.find, "example.com")
+    run(monkeypatch, cli.find, "example.com", "-o", tmp_path / "other")
+    run(monkeypatch, cli.find, "example.org")
+    assert shown() == str(tmp_path / "other" / FOLDER / "화면.html")
+    (tmp_path / "other").rename(tmp_path / "moved")
+    assert shown() == str(tmp_path / "reports" / FOLDER / "화면.html")
