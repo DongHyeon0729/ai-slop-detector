@@ -35,6 +35,8 @@
   root._reactListening123 = true;
   root.addEventListener("click", () => {});
   document.getElementById("react")["__reactProps$abc"] = { onClick: () => {} };
+  // Ends a drag anywhere on the page, so it says nothing about the links.
+  document.addEventListener("mouseup", () => {});
   addEventListener("beforeunload", (event) => event.preventDefault());
   alert("hello");
 </script>

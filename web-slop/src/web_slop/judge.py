@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, replace
 
 from slop_ai import Client
@@ -165,12 +166,12 @@ def _on_one_view(page: Capture, found: Candidate) -> Candidate:
     phone_only = found.rules[0] == "phone-break"
     view = page.phone if phone_only else page.wide
     own = {e.id for e in view.elements}
-    twins = {e.selector: e for e in reversed(view.elements)}
-    there = [e if e.id in own else twins.get(e.selector) for e in found.elements]
-    elements = tuple(dict.fromkeys(e for e in there if e))
-    if found.elements and not elements and not phone_only:
+    alike = Counter(e.same for e in view.elements)
+    twins = {e.same: e for e in view.elements if alike[e.same] == 1}
+    there = [e if e.id in own else twins.get(e.same) for e in found.elements]
+    if not phone_only and not all(there) and not any(e.id in own for e in found.elements):
         return replace(found, screen=Screen.PHONE)
-    return replace(found, screen=view.screen, elements=elements)
+    return replace(found, screen=view.screen, elements=tuple(dict.fromkeys(e for e in there if e)))
 
 
 def _motion_ids(facts: dict) -> list[int]:

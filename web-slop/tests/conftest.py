@@ -31,7 +31,9 @@ def install_command(path: Path, python: str) -> None:
 
 
 def _element(number: int, box: tuple[int, int, int, int], kind: str) -> Element:
-    return Element(number, Box(*box), f"#e{number}", f'#{number} {kind} | {box[0]},{box[1]} | "text {number}"')
+    return Element(
+        number, Box(*box), f"#e{number}", f'#{number} {kind} | {box[0]},{box[1]} | "text {number}"', f"same {number}"
+    )
 
 
 @pytest.fixture

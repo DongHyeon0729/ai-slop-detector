@@ -3,12 +3,15 @@
   if (window.__webslop) return;
 
   const PRESSES = ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "submit"];
+  const isPage = (node) => [window, document, document.documentElement, document.body].includes(node);
+  // On the page as a whole a release only ends a drag.
+  const presses = (type, node) => PRESSES.includes(type) && !(isPage(node) && /up$|end$/.test(type));
   const PER_THOUSAND = 120;
   const listening = new WeakSet();
   const broken = new WeakSet();
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, handler, options) {
-    if (handler && PRESSES.includes(type)) listening.add(this ?? window);
+    if (handler && presses(type, this ?? window)) listening.add(this ?? window);
     return add.call(this, type, handler, options);
   };
   add.call(window, "error", (event) => event.target instanceof HTMLImageElement && broken.add(event.target), true);
@@ -307,16 +310,34 @@
     return notes.join(", ");
   };
 
-  // ---- fields ----
+  // ---- what the screen shows as text ----
+  // The element lines go to the AI service, so text that the picture hides stays out of them.
 
   const SHOW_VALUE = new Set([
     "text", "search", "email", "url", "tel", "number", "date", "time", "datetime-local", "month", "week",
     "button", "submit", "reset", "textarea", "select-one", "select-multiple",
   ]);
-  // The lines go to the AI service, so a value is on them only when the screen shows it as plain text.
   const shownValue = (el) => {
     if (!SHOW_VALUE.has(el.type) || getComputedStyle(el).webkitTextSecurity !== "none") return "";
     return el.localName === "select" ? [...el.selectedOptions].map((o) => o.label).join(" ") : el.value;
+  };
+
+  const blurred = (style) => parseFloat(style.filter.match(/blur\(([\d.]+)px/)?.[1] ?? 0) >= 2;
+  const CASES = { uppercase: (text) => text.toUpperCase(), lowercase: (text) => text.toLowerCase() };
+  const shownText = (el, above = 1) => {
+    const style = getComputedStyle(el);
+    const opacity = above * +style.opacity;
+    if (style.display !== "contents" && !el.checkVisibility()) return "";
+    if (opacity < 0.05 || blurred(style) || /^(img|canvas|video|audio|iframe|object|title|desc)$/.test(el.localName)) return "";
+    if (el.matches("input, textarea, select")) return el.localName === "select" ? shownValue(el) : "";
+    const inside = el.localName === "slot" && el.assignedNodes().length ? el.assignedNodes() : (el.shadowRoot ?? el).childNodes;
+    const parts = [...inside].map((node) => {
+      if (node.nodeType === 3) return style.visibility === "visible" ? (CASES[style.textTransform]?.(node.data) ?? node.data) : "";
+      if (node.nodeType !== 1) return "";
+      const inline = !/^(br|select)$/.test(node.localName) && /^(inline|contents)/.test(getComputedStyle(node).display);
+      return inline ? shownText(node, opacity) : ` ${shownText(node, opacity)} `;
+    });
+    return parts.join("");
   };
 
   // ---- measure one view ----
@@ -352,7 +373,7 @@
   };
   const delegated = () =>
     [window, document, document.documentElement, document.body].some(
-      (node) => listens(node) || HANDLERS.some((h) => typeof node[h] === "function"),
+      (node) => listens(node) || PRESSES.some((type) => presses(type, node) && typeof node[`on${type}`] === "function"),
     );
 
   const leadsNowhere = (el) => {
@@ -441,8 +462,9 @@
       const inView = box.right - box.left >= 2 && box.bottom - box.top >= 2;
       const opacity = (parent?.opacity ?? 1) * +style.opacity;
       const visible = style.visibility === "visible" && opacity >= 0.05;
+      const blur = Boolean(parent?.blur) || blurred(style);
       const tag = el.localName;
-      const info = { el, style, opacity, tag, box, parent: parent?.item ?? null, fixed };
+      const info = { el, style, opacity, tag, box, parent: parent?.item ?? null, fixed, blurred: blur };
 
       if (inView && tag !== "body" && style.display !== "contents") {
         const item = classify(info, visible);
@@ -465,7 +487,7 @@
       }
       if (!sized && style.overflow === "hidden" && style.display !== "contents") return;
       const holds = style.position !== "static" || style.transform !== "none";
-      const context = { opacity, item: info.item ?? parent?.item ?? null };
+      const context = { opacity, blur, item: info.item ?? parent?.item ?? null };
       for (const child of childrenOf(el)) visit(child, context, next, holds ? next : escaped);
     };
 
@@ -533,11 +555,13 @@
 
       const whole = kinds.has("control") || kinds.has("text");
       const field = el.matches("input, textarea, select");
-      const quoted = clean(field ? "" : whole ? (el.innerText ?? el.textContent) : "");
+      const quoted = whole && (tag === "select" || !field) ? clean(shownText(el)) : "";
+      const name = el.getAttribute("alt") || el.getAttribute("aria-label") || (field && shownValue(el)) || el.placeholder ||
+        (tag === "svg" && el.querySelector(":scope > title")?.textContent);
       const item = {
         ...info,
         kinds,
-        text: quoted || clean(el.getAttribute("alt") || el.getAttribute("aria-label") || (field && shownValue(el)) || el.placeholder),
+        text: info.blurred ? "" : quoted || clean(name || ""),
         accent: accent && up.closest("h1, h2, h3, h4, h5, h6, p, div") ? up.closest("h1, h2, h3, h4, h5, h6")?.localName ?? "text" : "",
         heading,
         looks: [],
@@ -866,14 +890,20 @@
       };
     };
 
-    const elements = kept.map((item) => ({ id: item.id, box: clampBox(item.box), selector: selectorOf(item.el), line: lineOf(item) }));
-    const faults = Object.fromEntries(
-      Object.entries(faulty).map(([rule, found]) => [rule, [...new Set(found.map((i) => resolve(i).id).filter(Boolean))]]));
-
-    lost = faulty["missing-content"]
-      .filter((i) => i.invisible)
-      .slice(0, 60)
-      .map((i) => ({ el: i.el, selector: selectorOf(resolve(i).el) }));
+    const sameOf = (el, selector) =>
+      [selector, el.localName, clean(el.textContent) || el.getAttribute("src") || el.getAttribute("class")].join(" ");
+    const elements = kept.map((item) => {
+      const selector = selectorOf(item.el);
+      return { id: item.id, box: clampBox(item.box), selector, line: lineOf(item), same: sameOf(item.el, selector) };
+    });
+    // Rows of a list hide their text in the same way, so one of them answers for all. What is left untried is not blamed.
+    const kinds = Map.groupBy(faulty["missing-content"].filter((i) => i.invisible), (i) => hiddenBy(i.el));
+    lost = [...kinds.values()].slice(0, 20);
+    const tried = new Set(lost.flat());
+    faulty["missing-content"] = faulty["missing-content"].filter((i) => !i.invisible || tried.has(i));
+    const idsOf = (found) => [...new Set(found.map((i) => resolve(i).id).filter(Boolean))];
+    const faults = Object.fromEntries(Object.entries(faulty).map(([rule, found]) => [rule, idsOf(found)]));
+    lost = lost.map((alike) => ({ el: alike[0].el, ids: idsOf(alike) }));
 
     // ---- facts ----
 
@@ -987,6 +1017,14 @@
 
   // ---- text that waits for the mouse ----
 
+  const hiddenBy = (el) => {
+    let veil = el;
+    for (let at = el; at; at = parentOf(at)) {
+      const style = getComputedStyle(at);
+      if (+style.opacity < 0.05 || style.visibility === "hidden") veil = at;
+    }
+    return [veil, parentOf(veil)].map((at) => `${at?.localName}.${at?.getAttribute("class")}`).join(" in ");
+  };
   const reach = (n) => {
     const el = lost[n]?.el;
     if (!el) return null;
@@ -995,9 +1033,12 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
   const reached = async (n) => {
-    await painted(50);
-    settle();
-    return unseen(lost[n].el) ? "" : lost[n].selector;
+    for (const end = performance.now() + 400; performance.now() < end; ) {
+      await painted(40);
+      settle();
+      if (!unseen(lost[n].el)) return lost[n].ids;
+    }
+    return [];
   };
 
   const cut = (height) => {

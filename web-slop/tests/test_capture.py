@@ -92,7 +92,14 @@ def test_selectors_match_exactly_one_element():
 def test_only_what_a_field_shows_is_on_the_lines():
     result = captured("fields.html")
     for view in (result.wide, result.phone):
-        for shown in ("kim@example.com", "Typed note", "Chosen option", "Empty field"):
+        for shown in (
+            "kim@example.com",
+            "Typed note",
+            "Chosen option",
+            "Empty field",
+            "Salary of Kim",
+            "Workspace Mine",
+        ):
             line_with(view, f'"{shown}"')
         sent = "\n".join(e.line for e in view.elements) + json.dumps(view.facts)
         assert not re.search(r'secret|"42"|"#5ec2e7"', sent), sent
@@ -137,6 +144,38 @@ def test_reveals_are_counted_and_only_lost_content_is_missing():
         missing = [e.selector for e in view.elements if e.id in view.faults["missing-content"]]
         assert missing == ["#never", "#gone"]
     assert wide.facts["motion"]["hidden_before_scroll"].startswith("2 of ")
+
+
+def test_text_that_waits_for_the_mouse_is_not_missing_in_a_long_list(tmp_path):
+    rows = "".join(f"<p class='row'>Row {i} <span class='tool'>Edit {i}</span></p>" for i in range(70))
+    (tmp_path / "list.html").write_text(
+        "<!doctype html><style>.tool, .late, #never { opacity: 0 } .row:hover .tool { opacity: 1 }</style>"
+        f"{rows}<p class='slow'>Slow <span class='late'>Shown by a script</span></p><p id='never'>Never appears</p>"
+        "<script>const late = document.querySelector('.late');"
+        "document.querySelector('.slow').onmouseenter = () => setTimeout(() => (late.style.opacity = 1), 300)</script>"
+    )
+    result = capture(str(tmp_path / "list.html"))
+    for view in (result.wide, result.phone):
+        missing = [e.selector for e in view.elements if e.id in view.faults["missing-content"]]
+        assert missing == ["#never"]
+
+
+def test_an_element_is_recognised_on_both_views_only_when_it_is_the_same(server):
+    folder, host = server
+    (folder / "index.html").write_text(
+        "<!doctype html><meta name='viewport' content='width=device-width'><div><p>Shared words</p></div><section><h2></h2></section><x-box></x-box><script>"
+        "document.querySelector('h2').textContent = innerWidth < 600 ? 'Mobile news' : 'Stock prices';"
+        "document.querySelector('x-box').attachShadow({mode: 'open'}).innerHTML = '<p>One</p><p>Two</p>'</script>"
+    )
+    result = capture(host)
+    wide, phone = (
+        {e.line.split('"')[-2]: e for e in view.elements if '"' in e.line} for view in (result.wide, result.phone)
+    )
+    for words in ("Shared words", "One", "Two"):
+        assert wide[words].same == phone[words].same
+    assert wide["One"].selector == wide["Two"].selector and wide["One"].same != wide["Two"].same
+    assert wide["Stock prices"].selector == phone["Mobile news"].selector
+    assert wide["Stock prices"].same != phone["Mobile news"].same
 
 
 def test_inner_scroller_of_an_app_shell_is_shown_whole():

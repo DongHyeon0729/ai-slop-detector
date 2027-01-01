@@ -66,20 +66,23 @@ def test_a_spot_of_the_page_lands_on_the_view_it_concerns(
     fake_claude: Callable[..., None], monkeypatch: pytest.MonkeyPatch, tmp_path: Path, page: Capture
 ) -> None:
     card = page.wide.elements[1]
-    same_card = replace(page.phone.elements[0], id=5, selector=card.selector, box=Box(10, 500, 380, 800))
-    phone = replace(page.phone, elements=(*page.phone.elements, same_card))
+    same_card = replace(card, id=5, box=Box(10, 500, 380, 800))
+    other_card = replace(same_card, id=6, box=Box(10, 820, 380, 890), same="other words in the same spot")
+    phone = replace(page.phone, elements=(*page.phone.elements, same_card, other_card))
     monkeypatch.setattr(check, "capture", lambda *_: replace(page, phone=phone))
     fake_claude(
         whole=[
             {**WHOLE, "what": "색", "elements": [5, 2]},
             {**WHOLE, "what": "눌린 카드", "rules": ["phone-break"], "elements": [2]},
             {**WHOLE, "what": "휴대폰 메뉴", "rules": ["stock-type"], "elements": [4]},
+            {**WHOLE, "what": "다른 카드", "rules": ["motion"], "elements": [6]},
         ]
     )
     run(monkeypatch, cli.find, "example.com")
     spots = {s.what: (s.screen, [p.box for p in s.places]) for s in load(tmp_path).spots}
     assert spots["색"] == (Screen.WIDE, [card.box])
     assert spots["눌린 카드"] == (Screen.PHONE, [same_card.box])
+    assert spots["다른 카드"] == (Screen.PHONE, [other_card.box])
     assert spots["휴대폰 메뉴"] == (Screen.PHONE, [page.phone.elements[0].box])
 
 

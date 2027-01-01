@@ -8,6 +8,7 @@
   body { font-family: Arial, sans-serif; margin: 40px; }
   .pin { -webkit-text-security: disc; }
   .lost { opacity: 0; }
+  .blurred { filter: blur(6px); }
 </style>
 </head>
 <body>
@@ -22,6 +23,11 @@
 <p><button type="submit" value="secret-button"><svg width="20" height="20"><title>Icon title</title></svg></button></p>
 <p><button type="submit"><span hidden>secret label</span><svg width="20" height="20"></svg></button></p>
 <p class="lost">secret paragraph</p>
+<p>Salary <span class="lost">secret salary</span> of Kim</p>
+<p><label>Workspace<select aria-label="Choose a workspace"><option>Mine</option><option>secret workspace</option></select></label></p>
+<div class="blurred"><p>secret story</p><input type="text" value="secret-key" readonly></div>
+<p>Key <span class="blurred">secret word</span></p>
+<canvas width="40" height="20">secret fallback</canvas>
 <script>document.getElementById("note").value = "Typed note";</script>
 </body>
 </html>

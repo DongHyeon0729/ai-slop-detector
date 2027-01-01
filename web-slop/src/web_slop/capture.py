@@ -47,6 +47,7 @@ class Element:
     box: Box
     selector: str
     line: str  # one line for the judge: kind, look and own text
+    same: str = ""  # equal on both views when it is the same element with the same content
 
 
 @dataclass(frozen=True)
@@ -198,7 +199,7 @@ def _capture(playwright: Playwright, urls: list[str], profile: Path | None, whol
             agent = page.evaluate("navigator.userAgent")
             url = _open(page, urls)
             wide, title, final = _view(page, Screen.WIDE, whole, start=1)
-            on_hover = _shown_on_hover(page)
+            on_hover = _shown_on_hover(page, wide)
 
         phone_options = {
             "viewport": {"width": PHONE_SIZE[0], "height": PHONE_SIZE[1]},
@@ -334,7 +335,7 @@ def _view(page: Page, screen: Screen, whole: bool, start: int) -> tuple[PageView
         height=found["height"],
         left_out=found["left_out"],
         pieces=pieces,
-        elements=tuple(Element(e["id"], Box(**e["box"]), e["selector"], e["line"]) for e in found["elements"]),
+        elements=tuple(Element(**{**e, "box": Box(**e["box"])}) for e in found["elements"]),
         faults={rule: tuple(ids) for rule, ids in found["faults"].items()},
         facts=_shorten(facts),
     )
@@ -455,22 +456,22 @@ def _hover(page: Page) -> list[dict]:
     return moved
 
 
-def _shown_on_hover(page: Page) -> set[str]:
-    """Selectors of text that looked lost and appears once the mouse is on it."""
+def _shown_on_hover(page: Page, view: PageView) -> set[str]:
+    """What looked lost and appears once the mouse is on it, as Element.same."""
     shown = set()
     for n in itertools.count():
         page.mouse.move(0, 0)
         at = page.evaluate("(n) => __webslop.reach(n)", n)
         if at is None:
-            return shown
+            return {element.same for element in view.elements if element.id in shown}
         page.mouse.move(at["x"], at["y"])
-        shown.add(page.evaluate("(n) => __webslop.reached(n)", n))
+        shown.update(page.evaluate("(n) => __webslop.reached(n)", n))
 
 
 def _without(on_hover: set[str], view: PageView) -> PageView:
     """A phone has no mouse, so the computer view decides for both."""
-    known = {element.id: element.selector for element in view.elements}
-    missing = tuple(i for i in view.faults["missing-content"] if known.get(i) not in on_hover)
+    known = {element.id for element in view.elements if element.same in on_hover}
+    missing = tuple(i for i in view.faults["missing-content"] if i not in known)
     return replace(view, faults={**view.faults, "missing-content": missing})
 
 
