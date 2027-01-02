@@ -70,6 +70,7 @@ class PageView:
     elements: tuple[Element, ...]
     faults: dict[str, tuple[int, ...]] = field(default_factory=dict)  # element numbers by rule
     facts: dict[str, object] = field(default_factory=dict)  # fonts, colours, surfaces and motion of the whole view
+    hidden: dict[str, tuple[int, ...]] = field(default_factory=dict)  # missing text by the way it is hidden
 
 
 @dataclass(frozen=True)
@@ -338,6 +339,7 @@ def _view(page: Page, screen: Screen, whole: bool, start: int) -> tuple[PageView
         elements=tuple(Element(**{**e, "box": Box(**e["box"])}) for e in found["elements"]),
         faults={rule: tuple(ids) for rule, ids in found["faults"].items()},
         facts=_shorten(facts),
+        hidden={way: tuple(ids) for way, ids in found["hidden"].items()},
     )
     return view, title, address
 
@@ -457,21 +459,23 @@ def _hover(page: Page) -> list[dict]:
 
 
 def _shown_on_hover(page: Page, view: PageView) -> set[str]:
-    """What looked lost and appears once the mouse is on it, as Element.same."""
-    shown = set()
+    """The ways of hiding text that are no fault: the mouse undoes them, or nothing hidden that way was tried."""
+    tried, shown = set(), set()
     for n in itertools.count():
         page.mouse.move(0, 0)
         at = page.evaluate("(n) => __webslop.reach(n)", n)
         if at is None:
-            return {element.same for element in view.elements if element.id in shown}
+            return shown | (view.hidden.keys() - tried)
+        tried.add(at["way"])
         page.mouse.move(at["x"], at["y"])
-        shown.update(page.evaluate("(n) => __webslop.reached(n)", n))
+        if page.evaluate("(n) => __webslop.reached(n)", n):
+            shown.add(at["way"])
 
 
 def _without(on_hover: set[str], view: PageView) -> PageView:
     """A phone has no mouse, so the computer view decides for both."""
-    known = {element.id for element in view.elements if element.same in on_hover}
-    missing = tuple(i for i in view.faults["missing-content"] if i not in known)
+    fine = {i for way in on_hover for i in view.hidden.get(way, ())}
+    missing = tuple(i for i in view.faults["missing-content"] if i not in fine)
     return replace(view, faults={**view.faults, "missing-content": missing})
 
 

@@ -324,15 +324,27 @@
 
   const blurred = (style) => parseFloat(style.filter.match(/blur\(([\d.]+)px/)?.[1] ?? 0) >= 2;
   const CASES = { uppercase: (text) => text.toUpperCase(), lowercase: (text) => text.toLowerCase() };
+  const bare = (text) => text.replace(/\s+/g, "").toLowerCase();
+  let drawn = new WeakMap();
+  // innerText is what the browser draws: dots for a masked key, nothing for a closed answer.
+  const drawnText = (node, style) => {
+    let at = node.parentElement;
+    while (at && !(at instanceof HTMLElement)) at = at.parentElement;
+    if (!at) return "";
+    if (!drawn.has(at)) drawn.set(at, at.innerText);
+    if (at.childNodes.length === 1 && at === node.parentElement) return drawn.get(at);
+    const own = CASES[style.textTransform]?.(node.data) ?? node.data;
+    return bare(drawn.get(at)).includes(bare(own)) ? own : "";
+  };
   const shownText = (el, above = 1) => {
     const style = getComputedStyle(el);
     const opacity = above * +style.opacity;
     if (style.display !== "contents" && !el.checkVisibility()) return "";
-    if (opacity < 0.05 || blurred(style) || /^(img|canvas|video|audio|iframe|object|title|desc)$/.test(el.localName)) return "";
+    if (opacity < 0.05 || blurred(style) || /^(img|canvas|video|audio|iframe|object|progress|meter|title|desc)$/.test(el.localName)) return "";
     if (el.matches("input, textarea, select")) return el.localName === "select" ? shownValue(el) : "";
     const inside = el.localName === "slot" && el.assignedNodes().length ? el.assignedNodes() : (el.shadowRoot ?? el).childNodes;
     const parts = [...inside].map((node) => {
-      if (node.nodeType === 3) return style.visibility === "visible" ? (CASES[style.textTransform]?.(node.data) ?? node.data) : "";
+      if (node.nodeType === 3) return drawnText(node, style);
       if (node.nodeType !== 1) return "";
       const inline = !/^(br|select)$/.test(node.localName) && /^(inline|contents)/.test(getComputedStyle(node).display);
       return inline ? shownText(node, opacity) : ` ${shownText(node, opacity)} `;
@@ -410,6 +422,7 @@
   let lost = [];
 
   const measure = ({ start, limit, phone }) => {
+    drawn = new WeakMap();
     scrollTo({ left: 0, top: 0, behavior: "instant" });
     const root = document.documentElement;
     const width = root.clientWidth;
@@ -440,6 +453,7 @@
     const grounds = new Map();
     const painted = [];
     const accents = new Map();
+    const ways = new Set();
     const bump = (map, key, by) => map.set(key, (map.get(key) ?? 0) + by);
 
     const visit = (el, parent, flow, escaped) => {
@@ -498,8 +512,11 @@
       const text = ownText(el);
 
       if (!visible) {
-        const lost = text.length >= 2 && w >= 8 && h >= 8 && !hiddenOnPurpose(el);
-        return lost ? { ...info, kinds: new Set(["text"]), text, invisible: true, looks: ["invisible"] } : null;
+        if (text.length < 2 || w < 8 || h < 8) return null;
+        const way = hiddenBy(el);
+        ways.add(way);
+        if (hiddenOnPurpose(el)) return null;
+        return { ...info, kinds: new Set(["text"]), text, invisible: true, way, looks: ["invisible"] };
       }
 
       const up = parentOf(el);
@@ -896,14 +913,13 @@
       const selector = selectorOf(item.el);
       return { id: item.id, box: clampBox(item.box), selector, line: lineOf(item), same: sameOf(item.el, selector) };
     });
-    // Rows of a list hide their text in the same way, so one of them answers for all. What is left untried is not blamed.
-    const kinds = Map.groupBy(faulty["missing-content"].filter((i) => i.invisible), (i) => hiddenBy(i.el));
-    lost = [...kinds.values()].slice(0, 20);
-    const tried = new Set(lost.flat());
-    faulty["missing-content"] = faulty["missing-content"].filter((i) => !i.invisible || tried.has(i));
     const idsOf = (found) => [...new Set(found.map((i) => resolve(i).id).filter(Boolean))];
     const faults = Object.fromEntries(Object.entries(faulty).map(([rule, found]) => [rule, idsOf(found)]));
-    lost = lost.map((alike) => ({ el: alike[0].el, ids: idsOf(alike) }));
+    const waiting = Map.groupBy(faulty["missing-content"].filter((i) => i.invisible), (i) => i.way);
+    const hidden = Object.fromEntries([...ways].map((way) => [way, idsOf(waiting.get(way) ?? [])]));
+    // The first row of a list can be its title row, so the last one gets a try too.
+    lost = [...waiting].slice(0, 20).flatMap(([way, alike]) =>
+      [...new Set([alike[0], alike.at(-1)])].map((i) => ({ el: i.el, way })));
 
     // ---- facts ----
 
@@ -975,7 +991,7 @@
 
     const tall = (b) => b.bottom - b.top >= 1300;
     return {
-      width, height, left_out: Math.max(0, Math.round(full - height)), elements, faults, facts,
+      width, height, left_out: Math.max(0, Math.round(full - height)), elements, faults, hidden, facts,
       solid: items.filter((i) => !i.idle && !tall(i.box)).map((i) => [i.box.top, i.box.bottom]),
       edges: kept.filter((i) => i.kinds.has("section")).flatMap((i) => [i.box.top, i.box.bottom]),
     };
@@ -1017,6 +1033,7 @@
 
   // ---- text that waits for the mouse ----
 
+  // Rows of a list hide their text in the same way, and a phone hides it in the same way as a computer.
   const hiddenBy = (el) => {
     let veil = el;
     for (let at = el; at; at = parentOf(at)) {
@@ -1030,15 +1047,15 @@
     if (!el) return null;
     el.scrollIntoView({ block: "center", behavior: "instant" });
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { way: lost[n].way, x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
   const reached = async (n) => {
     for (const end = performance.now() + 400; performance.now() < end; ) {
       await painted(40);
       settle();
-      if (!unseen(lost[n].el)) return lost[n].ids;
+      if (!unseen(lost[n].el)) return true;
     }
-    return [];
+    return false;
   };
 
   const cut = (height) => {
