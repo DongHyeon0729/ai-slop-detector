@@ -99,6 +99,12 @@ def test_only_what_a_field_shows_is_on_the_lines():
             "Empty field",
             "Salary of Kim",
             "Workspace Mine",
+            "Recovery code •••••••••••••••",
+            "Where is it",
+            "Read more",
+            "Coming later",
+            "Half done",
+            "TOTAL DUE TODAY",
         ):
             line_with(view, f'"{shown}"')
         sent = "\n".join(e.line for e in view.elements) + json.dumps(view.facts)
@@ -158,6 +164,27 @@ def test_text_that_waits_for_the_mouse_is_not_missing_in_a_long_list(tmp_path):
     for view in (result.wide, result.phone):
         missing = [e.selector for e in view.elements if e.id in view.faults["missing-content"]]
         assert missing == ["#never"]
+
+
+def test_a_phone_that_lists_other_buttons_does_not_miss_them(server):
+    folder, host = server
+    (folder / "index.html").write_text(
+        "<!doctype html><meta name='viewport' content='width=device-width'>"
+        "<style>p { margin: 0; font-size: 11px } .tool, #never { opacity: 0 } .row:hover .tool { opacity: 1 }"
+        " @media (max-width: 600px) { .narrow { opacity: 0 } }</style><section></section>"
+        "<p id='never'>Never appears</p><p id='narrow' class='narrow'>Lost on a phone</p><script>"
+        "const phone = innerWidth < 600, names = phone ? ['Ed', 'Cp', 'Mv', 'Rm'] : ['Edit', 'Copy', 'Move', 'Remove'];"
+        "const row = (i) => `<p class='row'>Row ${i} ${names.map((n) => `<b class='tool'>${n} ${i}</b>`).join(' ')}</p>`;"
+        "document.querySelector('section').innerHTML = (phone ? '<p class=\"row\">Get the app</p>' : '')"
+        " + \"<p class='row'>Title row <b class='tool' style='opacity: 0'>Nothing here</b></p>\""
+        " + Array.from({length: 90}, (_, i) => row(i)).join('')</script>"
+    )
+    result = capture(host)
+    missing = [
+        [e.selector for e in view.elements if e.id in view.faults["missing-content"]]
+        for view in (result.wide, result.phone)
+    ]
+    assert missing == [["#never"], ["#never", "#narrow"]]
 
 
 def test_an_element_is_recognised_on_both_views_only_when_it_is_the_same(server):
