@@ -111,6 +111,18 @@ def test_only_what_a_field_shows_is_on_the_lines():
         assert not re.search(r'secret|"42"|"#5ec2e7"', sent), sent
 
 
+def test_a_block_that_chrome_skips_off_the_screen_keeps_its_text(tmp_path):
+    (tmp_path / "skipped.html").write_text(
+        "<!doctype html><style>section { content-visibility: auto; contain-intrinsic-size: 100px }</style>"
+        "<h1>Top</h1><div style='height: 5000px'></div><section><p>Far <b>below</b></p><p>Farther down</p></section>"
+        "<div style='height: 5000px'></div>"
+    )
+    result = capture(str(tmp_path / "skipped.html"))
+    for view in (result.wide, result.phone):
+        line_with(view, '"Far below"')
+        line_with(view, '"Farther down"')
+
+
 def test_ids_are_unique_across_views_and_boxes_stay_inside():
     result = captured("landing.html")
     ids = [e.id for view in (result.wide, result.phone) for e in view.elements]
