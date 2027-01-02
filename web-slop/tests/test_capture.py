@@ -105,6 +105,8 @@ def test_only_what_a_field_shows_is_on_the_lines():
             "Coming later",
             "Half done",
             "TOTAL DUE TODAY",
+            "ILETIŞIM",
+            "ΟΔΟΣ 5",
         ):
             line_with(view, f'"{shown}"')
         sent = "\n".join(e.line for e in view.elements) + json.dumps(view.facts)
@@ -113,14 +115,19 @@ def test_only_what_a_field_shows_is_on_the_lines():
 
 def test_a_block_that_chrome_skips_off_the_screen_keeps_its_text(tmp_path):
     (tmp_path / "skipped.html").write_text(
-        "<!doctype html><style>section { content-visibility: auto; contain-intrinsic-size: 100px }</style>"
-        "<h1>Top</h1><div style='height: 5000px'></div><section><p>Far <b>below</b></p><p>Farther down</p></section>"
+        "<!doctype html><meta name='viewport' content='width=device-width'>"
+        "<style>body { margin: 0 } section { content-visibility: auto; contain-intrinsic-size: 100px }"
+        " .badge, .blob { position: absolute; top: 0; right: 0 } .blob { right: -90px; width: 200px; height: 90px }</style>"
+        "<h1>Top</h1><div style='height: 5000px'></div><section><p>Far <b>below</b></p><p>Farther down</p>"
+        "<div class='blob' style='background: gold'></div><div class='badge'>Badge</div></section>"
         "<div style='height: 5000px'></div>"
     )
     result = capture(str(tmp_path / "skipped.html"))
     for view in (result.wide, result.phone):
         line_with(view, '"Far below"')
         line_with(view, '"Farther down"')
+        assert line_with(view, '"Badge"').box.top > 5000
+        assert not view.faults["phone-overflow"]
 
 
 def test_ids_are_unique_across_views_and_boxes_stay_inside():
