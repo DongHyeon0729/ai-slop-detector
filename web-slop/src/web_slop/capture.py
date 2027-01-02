@@ -325,7 +325,7 @@ def _view(page: Page, screen: Screen, whole: bool, start: int) -> tuple[PageView
     if found["left_out"]:
         # Chrome draws the whole document for every picture, which takes minutes on a very long page.
         page.evaluate("(height) => __webslop.cut(height)", found["height"])
-    pieces = _pieces(page, found)
+    pieces = _pieces(page, screen, found)
     title, address = page.title(), page.url
     facts = found["facts"]
     if screen is Screen.WIDE:
@@ -395,8 +395,12 @@ def _cuts(height: int, solid: list[list[float]], edges: list[float]) -> list[tup
     return slices
 
 
-def _pieces(page: Page, found: dict) -> tuple[Piece, ...]:
+def _pieces(page: Page, screen: Screen, found: dict) -> tuple[Piece, ...]:
     session = page.context.new_cdp_session(page)
+    # Playwright sets the screen size for its own connection only. Without one here, a picture taken after the
+    # viewport has grown is as wide as the window of Chrome, which is 500 px at least.
+    metrics = {**page.viewport_size, "deviceScaleFactor": 1, "mobile": screen is Screen.PHONE}
+    session.send("Emulation.setDeviceMetricsOverride", metrics)
 
     def shot(top: int, height: int, scale: int, **kind) -> bytes:
         clip = {"x": 0, "y": top, "width": found["width"], "height": height, "scale": scale}
