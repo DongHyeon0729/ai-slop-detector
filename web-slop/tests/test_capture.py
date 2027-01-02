@@ -171,13 +171,30 @@ def colour(picture: bytes, x: int, y: int) -> list[int]:
     return found
 
 
-def test_an_app_shell_is_drawn_as_wide_as_it_was_measured(tmp_path):
-    (tmp_path / "shell.html").write_text(
-        "<!doctype html><meta name='viewport' content='width=device-width'>"
-        "<style>body { margin: 0; height: 100dvh } main { height: 100%; overflow: auto }"
-        " div { height: 3000px; border-right: 20px solid #f00 }</style><main><div>Row</div></main>"
-    )
-    result = capture(str(tmp_path / "shell.html"))
+EDGE = "div { height: 3000px; border-right: 20px solid #f00 }"
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param(
+            "<meta name='viewport' content='width=device-width'>"
+            f"<style>body {{ margin: 0; height: 100dvh }} main {{ height: 100%; overflow: auto }} {EDGE}</style>"
+            "<main><div>Row</div></main>",
+            id="app shell",
+        ),
+        pytest.param(f"<style>body {{ margin: 0 }} {EDGE}</style><div>Row</div>", id="no viewport"),
+        pytest.param(
+            "<meta name='viewport' content='width=device-width'>"
+            f"<style>body {{ margin: 0 }} {EDGE} @media (max-device-width: 1024px) {{ body {{ margin: 0 40px }} }}"
+            " @media (max-device-width: 400px) { body { margin: 0 } }</style><div>Row</div>",
+            id="device width",
+        ),
+    ],
+)
+def test_a_page_is_drawn_as_it_was_measured(tmp_path, page):
+    (tmp_path / "page.html").write_text(f"<!doctype html>{page}")
+    result = capture(str(tmp_path / "page.html"))
     for view in (result.wide, result.phone):
         assert view.height == 3000
         assert colour(view.pieces[0].png, view.width - 10, 500) == [255, 0, 0], view.screen

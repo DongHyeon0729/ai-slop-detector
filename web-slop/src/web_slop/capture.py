@@ -397,9 +397,16 @@ def _cuts(height: int, solid: list[list[float]], edges: list[float]) -> list[tup
 
 def _pieces(page: Page, screen: Screen, found: dict) -> tuple[Piece, ...]:
     session = page.context.new_cdp_session(page)
-    # Playwright sets the screen size for its own connection only. Without one here, a picture taken after the
-    # viewport has grown is as wide as the window of Chrome, which is 500 px at least.
-    metrics = {**page.viewport_size, "deviceScaleFactor": 1, "mobile": screen is Screen.PHONE}
+    # Playwright sets the screen size for its own connection only. Without one here, Chrome drops the phone layout
+    # for the picture and uses its own window, which is 500 px wide at least once the viewport was resized.
+    size = page.viewport_size
+    metrics = {
+        **size,
+        "screenWidth": size["width"],
+        "screenHeight": size["height"],
+        "deviceScaleFactor": 1,
+        "mobile": screen is Screen.PHONE,
+    }
     session.send("Emulation.setDeviceMetricsOverride", metrics)
 
     def shot(top: int, height: int, scale: int, **kind) -> bytes:
