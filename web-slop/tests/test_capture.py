@@ -1,3 +1,4 @@
+import base64
 import functools
 import json
 import re
@@ -149,6 +150,37 @@ def test_slices_cover_the_view_without_gaps():
         assert all(p.height < 1500 for p in view.pieces)
         assert all(p.png.startswith(b"\x89PNG") and p.webp[8:12] == b"WEBP" for p in view.pieces)
     assert result.overview.startswith(b"\x89PNG") and result.phone_sheet.startswith(b"\x89PNG")
+
+
+def colour(picture: bytes, x: int, y: int) -> list[int]:
+    """Red, green and blue of one pixel."""
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome", headless=True)
+        found = browser.new_page().evaluate(
+            """async ([data, x, y]) => {
+                const image = new Image();
+                image.src = `data:;base64,${data}`;
+                await image.decode();
+                const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
+                pen.drawImage(image, 0, 0);
+                return [...pen.getImageData(x, y, 1, 1).data.slice(0, 3)];
+            }""",
+            [base64.b64encode(picture).decode(), x, y],
+        )
+        browser.close()
+    return found
+
+
+def test_an_app_shell_is_drawn_as_wide_as_it_was_measured(tmp_path):
+    (tmp_path / "shell.html").write_text(
+        "<!doctype html><meta name='viewport' content='width=device-width'>"
+        "<style>body { margin: 0; height: 100dvh } main { height: 100%; overflow: auto }"
+        " div { height: 3000px; border-right: 20px solid #f00 }</style><main><div>Row</div></main>"
+    )
+    result = capture(str(tmp_path / "shell.html"))
+    for view in (result.wide, result.phone):
+        assert view.height == 3000
+        assert colour(view.pieces[0].png, view.width - 10, 500) == [255, 0, 0], view.screen
 
 
 def test_only_controls_that_nothing_listens_to_are_dead():
