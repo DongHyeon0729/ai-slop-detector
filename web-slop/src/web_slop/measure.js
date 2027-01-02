@@ -166,6 +166,10 @@
   };
   // A reveal that hides again once it leaves the screen would leave holes in the pictures.
   const restore = () => {
+    for (const el of everything()) {
+      // Chrome skips such a block while it is off the screen, and innerText is empty there.
+      if (getComputedStyle(el).contentVisibility === "auto") el.style.setProperty("content-visibility", "visible", "important");
+    }
     for (const item of watched) {
       if (!item.seen || !item.el.isConnected || !unseen(item.el)) continue;
       for (let at = item.el; at && at !== document.body; at = parentOf(at)) {
