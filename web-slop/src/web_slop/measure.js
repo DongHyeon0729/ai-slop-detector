@@ -168,7 +168,12 @@
   const restore = () => {
     for (const el of everything()) {
       // Chrome skips such a block while it is off the screen, and innerText is empty there.
-      if (getComputedStyle(el).contentVisibility === "auto") el.style.setProperty("content-visibility", "visible", "important");
+      const { contentVisibility, contain } = getComputedStyle(el);
+      if (contentVisibility !== "auto") continue;
+      el.style.setProperty("content-visibility", "visible", "important");
+      // The block also held its content in place, which "visible" alone would undo.
+      const size = contain === "strict" ? "size" : contain.match(/(inline-)?size/)?.[0] ?? "";
+      el.style.setProperty("contain", `${size} layout style paint`, "important");
     }
     for (const item of watched) {
       if (!item.seen || !item.el.isConnected || !unseen(item.el)) continue;
@@ -328,17 +333,18 @@
 
   const blurred = (style) => parseFloat(style.filter.match(/blur\(([\d.]+)px/)?.[1] ?? 0) >= 2;
   const CASES = { uppercase: (text) => text.toUpperCase(), lowercase: (text) => text.toLowerCase() };
-  const bare = (text) => text.replace(/\s+/g, "").toLowerCase();
+  // Languages capitalise differently, so the comparison leaves out accents as well as spaces and case.
+  const bare = (text) => text.normalize("NFD").replace(/[\s\p{M}]+/gu, "").toUpperCase();
   let drawn = new WeakMap();
   // innerText is what the browser draws: dots for a masked key, nothing for a closed answer.
   const drawnText = (node, style) => {
     let at = node.parentElement;
     while (at && !(at instanceof HTMLElement)) at = at.parentElement;
     if (!at) return "";
-    if (!drawn.has(at)) drawn.set(at, at.innerText);
-    if (at.childNodes.length === 1 && at === node.parentElement) return drawn.get(at);
+    if (at.childNodes.length === 1 && at === node.parentElement) return at.innerText;
+    if (!drawn.has(at)) drawn.set(at, bare(at.innerText));
     const own = CASES[style.textTransform]?.(node.data) ?? node.data;
-    return bare(drawn.get(at)).includes(bare(own)) ? own : "";
+    return drawn.get(at).includes(bare(own)) ? own : "";
   };
   const shownText = (el, above = 1) => {
     const style = getComputedStyle(el);
@@ -755,11 +761,11 @@
       }
     }
 
-    const shown = new Set(items.filter((i) => !i.invisible && i.text).map((i) => i.text));
+    const shown = new Set(items.filter((i) => !i.invisible && i.text).map((i) => bare(i.text)));
     const seenOnScroll = new Set(watched.filter((w) => w.seen).map((w) => w.el));
     for (const item of items) {
       if (item.invisible) {
-        if (shown.has(item.text) || seenOnScroll.has(item.el)) continue;
+        if (shown.has(bare(item.text)) || seenOnScroll.has(item.el)) continue;
         const b = item.box;
         const covered = items.some(
           (o) => !o.invisible && (o.kinds.has("text") || o.kinds.has("media")) && !item.el.contains(o.el) &&
