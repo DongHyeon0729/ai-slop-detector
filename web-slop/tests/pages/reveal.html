@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reveal</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; }
+  .spacer { height: 1400px; }
+  .reveal { opacity: 0; transform: translateY(40px); transition: all .6s; padding: 40px; border: 1px solid #ccc; }
+  .reveal.on { opacity: 1; transform: none; }
+  .never { opacity: 0; padding: 40px; }
+  .tool { opacity: 0; transition: opacity 1s; }
+  .row { padding: 40px; }
+  .row:hover .tool { opacity: 1; }
+  @media (hover: hover) { .mouse .tool { opacity: 0; } .mouse:hover .tool { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="spacer">Top</div>
+<div class="reveal">Shows while on screen and hides again</div>
+<div class="reveal">Second revealed block</div>
+<div class="spacer"></div>
+<div class="row">First row <span class="tool">Edit first</span></div>
+<div class="mouse">Second row <span class="tool">Edit second</span></div>
+<div style="text-transform: capitalize">swapped words</div>
+<div style="text-transform: capitalize; opacity: 0">swapped words</div>
+<div class="never" id="never">This paragraph never appears</div>
+<img id="gone" src="gone.png" alt="Missing picture" width="200" height="120">
+<script>
+  const seen = new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.classList.toggle("on", entry.isIntersecting);
+  });
+  document.querySelectorAll(".reveal").forEach((el) => seen.observe(el));
+</script>
+</body>
+</html>
